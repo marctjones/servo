@@ -2070,11 +2070,10 @@ async fn http_network_fetch(
             (Decoder::detect(response, url.is_secure_scheme()), None)
         },
         _ => {
-            // Check if this URL explicitly uses Unix socket transport syntax
-            // e.g., http::unix//localhost or http::unix///tmp/path.sock
-            let is_unix_socket = TransportUrl::parse(url.as_str())
-                .map(|t_url| t_url.transport() == &Transport::Unix)
-                .unwrap_or(false);
+            // Check if this URL uses Unix socket transport
+            // TransportUrl converts http::unix//localhost/ to http://unix-socket/localhost/
+            // So we check for the special "unix-socket" host
+            let is_unix_socket = url.host_str() == Some("unix-socket");
 
             let (res, msg) = if is_unix_socket &&
                 context.state.unix_client.is_some() &&
