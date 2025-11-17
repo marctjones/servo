@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use servo::net_traits::pub_domains::is_reg_domain;
+use servo::net_traits::transport_url::TransportUrl;
 use servo::servo_url::ServoUrl;
 
 #[cfg(not(any(target_os = "android", target_env = "ohos")))]
@@ -69,6 +70,13 @@ pub fn get_default_url(
 /// interpret the string as a search term.
 pub(crate) fn location_bar_input_to_url(request: &str, searchpage: &str) -> Option<ServoUrl> {
     let request = request.trim();
+
+    // Try TransportUrl first (catches http::unix//, http::tcp//, etc.)
+    if let Ok(transport_url) = TransportUrl::parse(request) {
+        return Some(transport_url.into_url());
+    }
+
+    // Fall back to existing URL parsing logic
     ServoUrl::parse(request)
         .ok()
         .or_else(|| try_as_file(request))
