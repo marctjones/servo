@@ -5,8 +5,8 @@
 #[cfg(not(any(target_os = "android", target_env = "ohos")))]
 use std::path::{Path, PathBuf};
 
+use servo::net::transport_url::TransportUrl;
 use servo::net_traits::pub_domains::is_reg_domain;
-use servo::net_traits::transport_url::TransportUrl;
 use servo::servo_url::ServoUrl;
 
 #[cfg(not(any(target_os = "android", target_env = "ohos")))]
