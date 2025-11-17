@@ -2075,6 +2075,11 @@ async fn http_network_fetch(
             // So we check for the special "unix-socket" host
             let is_unix_socket = url.host_str() == Some("unix-socket");
 
+            debug!("UDS check: host_str={:?}, is_unix_socket={}, unix_client={}, socket_mapping={}",
+                   url.host_str(), is_unix_socket,
+                   context.state.unix_client.is_some(),
+                   context.state.socket_mapping.is_some());
+
             let (res, msg) = if is_unix_socket &&
                 context.state.unix_client.is_some() &&
                 context.state.socket_mapping.is_some()
