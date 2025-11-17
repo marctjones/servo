@@ -2071,40 +2071,39 @@ async fn http_network_fetch(
         },
         _ => {
             // Check if this URL uses Unix socket transport
-            // We determine this by trying to resolve a socket path for the URL
-            let socket_path_opt = if context.state.socket_mapping.is_some() {
-                context.state.socket_mapping.as_ref().unwrap()
-                    .get_socket_path_from_url(url.as_str())
-            } else {
-                None
-            };
+            // Parse with TransportUrl to check the transport field directly
+            use crate::transport_url::TransportUrl;
+            use crate::transport_url::Transport;
+            use std::path::PathBuf;
 
-            let is_unix_socket = socket_path_opt.is_some();
+            let transport_url_opt = TransportUrl::parse(url.as_str()).ok();
+            let is_unix_socket = transport_url_opt
+                .as_ref()
+                .map(|t| t.transport() == &Transport::Unix)
+                .unwrap_or(false);
 
-            debug!("UDS check: url={}, has_socket_path={}, unix_client={}, socket_mapping={}",
+            debug!("UDS check: url={}, is_unix_socket={}, unix_client={}, socket_mapping={}",
                    url, is_unix_socket,
                    context.state.unix_client.is_some(),
                    context.state.socket_mapping.is_some());
 
             let (res, msg) = if is_unix_socket && context.state.unix_client.is_some() {
                 // Unix socket request path
-                let socket_path = socket_path_opt.unwrap();
-                debug!("Routing request to Unix socket: {}", socket_path.display());
-
                 let unix_client = context.state.unix_client.as_ref().unwrap();
-                let socket_mapping = context.state.socket_mapping.as_ref().unwrap();
+                let transport_url = transport_url_opt.unwrap();
 
-                // Get socket path from URL
-                let socket_path = match socket_mapping.get_socket_path_from_url(url.as_str()) {
+                // Get socket path directly from TransportUrl
+                let socket_path_str = match transport_url.unix_socket_path() {
                     Some(path) => path,
                     None => {
-                        warn!("Could not determine socket path for URL: {}", url);
+                        warn!("Unix transport URL missing socket path: {}", url);
                         return Response::network_error(NetworkError::Internal(
-                            "Cannot determine Unix socket path".into(),
+                            "Unix socket path not found".into(),
                         ));
-                    },
+                    }
                 };
 
+                let socket_path = PathBuf::from(socket_path_str);
                 debug!("Using Unix socket: {}", socket_path.display());
 
                 // Construct hyperlocal URI

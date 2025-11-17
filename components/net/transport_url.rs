@@ -173,28 +173,29 @@ impl TransportUrl {
             Self::adjust_scheme_for_transport(scheme, &transport);
 
         // Step 4: Reconstruct URL for standard parser
-        // For Unix sockets, we need to extract the hostname from the authority_and_path
+        // For Unix sockets, the authority component IS the socket path (path-based)
         let reconstructed = if transport == Transport::Unix {
-            // Unix socket URLs can have two forms:
-            // 1. Hostname-based: localhost/api → http://localhost/api
-            // 2. Path-based: /var/run/app.sock/api → http://unix-local/api (socket path stored separately)
+            // Per the extended URL spec: http::unix///tmp/app.sock/api
+            // - authority = /tmp/app.sock (the socket path)
+            // - path = /api (the HTTP request path)
+            //
+            // We use a placeholder hostname "uds" in the reconstructed URL
+            // The actual socket path is stored in the unix_socket_path field
 
-            if authority_and_path.starts_with('/') {
-                // Path-based: authority starts with /
-                // We use a special hostname "unix-local" for path-based sockets
-                format!("{}://unix-local{}", final_scheme, authority_and_path)
-            } else {
-                // Hostname-based: extract hostname from authority_and_path
-                // e.g., "localhost/api" → hostname="localhost", path="/api"
-                let parts: Vec<&str> = authority_and_path.splitn(2, '/').collect();
-                let hostname = parts[0];
-                let path = if parts.len() > 1 {
-                    format!("/{}", parts[1])
+            // Extract the URL path portion (everything after the socket path)
+            let url_path = if let Some(ref socket_path) = unix_socket_path {
+                // Find where the socket path ends in authority_and_path
+                if authority_and_path.len() > socket_path.len() {
+                    &authority_and_path[socket_path.len()..]
                 } else {
-                    "/".to_string()
-                };
-                format!("{}://{}{}", final_scheme, hostname, path)
-            }
+                    "/"
+                }
+            } else {
+                // No socket path detected - use root
+                "/"
+            };
+
+            format!("{}://uds{}", final_scheme, url_path)
         } else {
             // For TCP and other transports, use standard URL format
             format!("{}://{}", final_scheme, authority_and_path)
