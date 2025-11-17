@@ -5,14 +5,76 @@
 //! Unix domain socket connector for Servo networking
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 use std::task::{Context, Poll};
 
 use http::uri::Uri;
 use hyperlocal::UnixConnector as HyperlocalConnector;
-use log::debug;
+use log::{debug, warn};
 use tower_service::Service;
+
+/// Validates a socket path for security concerns
+///
+/// This function checks for:
+/// - Directory traversal attempts (../)
+/// - Null bytes in path
+/// - Absolute paths that escape allowed directories
+///
+/// Returns true if the path is safe to use, false otherwise.
+fn validate_socket_path(socket_path: &Path, allowed_base: Option<&Path>) -> bool {
+    // Convert to string for validation
+    let path_str = match socket_path.to_str() {
+        Some(s) => s,
+        None => {
+            warn!("Socket path contains invalid UTF-8");
+            return false;
+        },
+    };
+
+    // Check for null bytes (security issue)
+    if path_str.contains('\0') {
+        warn!("Socket path contains null bytes: {:?}", socket_path);
+        return false;
+    }
+
+    // Check for directory traversal attempts
+    if path_str.contains("../") || path_str.contains("..\\") {
+        warn!(
+            "Socket path contains directory traversal: {:?}",
+            socket_path
+        );
+        return false;
+    }
+
+    // Normalize the path and check if it's within allowed base
+    if let Some(base) = allowed_base {
+        // Canonicalize paths if they exist, otherwise just check components
+        let canonical_path = socket_path.canonicalize().unwrap_or_else(|_| socket_path.to_path_buf());
+        let canonical_base = base.canonicalize().unwrap_or_else(|_| base.to_path_buf());
+
+        if !canonical_path.starts_with(&canonical_base) {
+            warn!(
+                "Socket path {:?} is outside allowed directory {:?}",
+                socket_path, base
+            );
+            return false;
+        }
+    }
+
+    // Additional check: ensure path components don't contain suspicious characters
+    for component in socket_path.components() {
+        if let Some(component_str) = component.as_os_str().to_str() {
+            // Check for hidden or suspicious patterns
+            if component_str.starts_with('.') && component_str != "." && component_str != ".." {
+                debug!("Socket path contains hidden component: {}", component_str);
+                // Allow hidden files but log it
+            }
+        }
+    }
+
+    true
+}
 
 /// Mapping configuration for URL hostnames to Unix socket paths
 #[derive(Clone, Debug)]
@@ -32,31 +94,55 @@ impl SocketMapping {
 
     /// Add a custom mapping from hostname to socket path
     pub fn add_mapping(&self, host: String, socket_path: PathBuf) {
+        // Validate socket path for security
+        if !validate_socket_path(&socket_path, Some(&self.default_socket_dir)) {
+            warn!(
+                "Rejecting invalid socket path for host '{}': {}",
+                host,
+                socket_path.display()
+            );
+            return;
+        }
+
         debug!(
             "Adding UDS mapping: {} -> {}",
             host,
             socket_path.display()
         );
-        self.mappings.write().unwrap().insert(host, socket_path);
+        match self.mappings.write() {
+            Ok(mut mappings) => {
+                mappings.insert(host, socket_path);
+            },
+            Err(e) => {
+                log::error!("Failed to acquire write lock for socket mappings: {}", e);
+            },
+        }
     }
 
     /// Get the socket path for a given hostname
     pub fn get_socket_path(&self, host: &str) -> PathBuf {
-        self.mappings
-            .read()
-            .unwrap()
-            .get(host)
-            .cloned()
-            .unwrap_or_else(|| {
-                // Default mapping: hostname to socket file in default directory
+        match self.mappings.read() {
+            Ok(mappings) => mappings
+                .get(host)
+                .cloned()
+                .unwrap_or_else(|| {
+                    // Default mapping: hostname to socket file in default directory
+                    let socket_path = self.default_socket_dir.join(format!("{}.sock", host));
+                    debug!(
+                        "No explicit mapping for '{}', using default: {}",
+                        host,
+                        socket_path.display()
+                    );
+                    socket_path
+                }),
+            Err(e) => {
+                log::error!("Failed to acquire read lock for socket mappings: {}", e);
+                // Fallback to default path on lock failure
                 let socket_path = self.default_socket_dir.join(format!("{}.sock", host));
-                debug!(
-                    "No explicit mapping for '{}', using default: {}",
-                    host,
-                    socket_path.display()
-                );
+                log::warn!("Using fallback socket path: {}", socket_path.display());
                 socket_path
-            })
+            },
+        }
     }
 
     /// Get socket path from a URL, checking explicit path first, then hostname mappings
@@ -66,14 +152,32 @@ impl SocketMapping {
         // Parse URL to check if it has explicit socket path
         if let Ok(transport_url) = TransportUrl::parse(url_str) {
             // If URL has explicit socket path, use it directly
-            if let Some(socket_path) = transport_url.unix_socket_path() {
-                debug!("Using explicit socket path from URL: {}", socket_path);
-                return Some(PathBuf::from(socket_path));
+            if let Some(socket_path_str) = transport_url.unix_socket_path() {
+                let socket_path = PathBuf::from(socket_path_str);
+
+                // Validate the socket path for security
+                if !validate_socket_path(&socket_path, None) {
+                    warn!(
+                        "Rejecting invalid socket path from URL: {}",
+                        socket_path.display()
+                    );
+                    return None;
+                }
+
+                debug!("Using explicit socket path from URL: {}", socket_path.display());
+                return Some(socket_path);
             }
 
             // Otherwise, try to map hostname to socket path
             if let Some(host) = transport_url.host_str() {
                 let path = self.get_socket_path(host);
+
+                // Validate the generated path
+                if !validate_socket_path(&path, Some(&self.default_socket_dir)) {
+                    warn!("Generated invalid socket path for host '{}': {}", host, path.display());
+                    return None;
+                }
+
                 debug!("Mapped hostname '{}' to socket: {}", host, path.display());
                 return Some(path);
             }

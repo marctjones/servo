@@ -72,7 +72,7 @@ use tokio_stream::wrappers::ReceiverStream;
 
 use crate::async_runtime::spawn_task;
 use crate::connector::{CertificateErrorOverrideManager, Connector, create_tls_config};
-use crate::transport_url::{Transport, TransportUrl};
+// TransportUrl parsing is done in unix_connector.rs
 use crate::unix_connector::SocketMapping;
 use crate::cookie::ServoCookie;
 use crate::cookie_storage::CookieStorage;
@@ -2101,15 +2101,82 @@ async fn http_network_fetch(
                 // Construct hyperlocal URI
                 let unix_uri: http::Uri = hyperlocal::Uri::new(&socket_path, url.path()).into();
 
-                // Build the HTTP request body
-                // (This is simplified - in full implementation, would handle streaming like obtain_response does)
-                let request_body = if body.is_some() {
-                    // For now, simple implementation without streaming
-                    // TODO: Implement full streaming support for Unix sockets
-                    warn!("Request body streaming not yet implemented for Unix sockets");
-                    http_body_util::Empty::new()
-                        .map_err(|_| unreachable!())
-                        .boxed()
+                // Build the HTTP request body with proper streaming support
+                let request_body = if let Some(chunk_requester) = body {
+                    let source_is_null = request
+                        .body
+                        .as_ref()
+                        .is_some_and(|body| body.source_is_null());
+
+                    let (sink, stream) = if source_is_null {
+                        // Chunked transfer encoding for streaming bodies
+                        let (sender, receiver) = channel(1);
+                        (BodySink::Chunked(sender), BodyStream::Chunked(receiver))
+                    } else {
+                        // Buffered body for non-streaming requests
+                        let (sender, receiver) = unbounded_channel();
+                        (BodySink::Buffered(sender), BodyStream::Buffered(receiver))
+                    };
+
+                    let (body_chan, body_port) = ipc::channel().unwrap();
+
+                    if let Ok(requester) = chunk_requester.lock() {
+                        let _ = requester.send(BodyChunkRequest::Connect(body_chan));
+                        let _ = requester.send(BodyChunkRequest::Chunk);
+                    }
+
+                    let chunk_requester2 = chunk_requester.clone();
+                    let fetch_terminated_sender2 = fetch_terminated_sender.clone();
+
+                    ROUTER.add_typed_route(
+                        body_port,
+                        Box::new(move |message| {
+                            let bytes = match message.unwrap() {
+                                BodyChunkResponse::Chunk(bytes) => bytes,
+                                BodyChunkResponse::Done => {
+                                    let _ = fetch_terminated_sender2.send(false);
+                                    sink.close();
+                                    return;
+                                },
+                                BodyChunkResponse::Error => {
+                                    let _ = fetch_terminated_sender2.send(true);
+                                    sink.close();
+                                    return;
+                                },
+                            };
+
+                            sink.transmit_bytes(bytes);
+
+                            let _ = chunk_requester2
+                                .lock()
+                                .unwrap()
+                                .send(BodyChunkRequest::Chunk);
+                        }),
+                    );
+
+                    match stream {
+                        BodyStream::Chunked(receiver) => {
+                            let stream = ReceiverStream::new(receiver);
+                            BoxBody::new(http_body_util::StreamBody::new(stream))
+                        },
+                        BodyStream::Buffered(mut receiver) => {
+                            // Accumulate bytes for buffered bodies
+                            let mut body_bytes = vec![];
+                            loop {
+                                match receiver.recv().await {
+                                    Some(BodyChunk::Chunk(bytes)) => {
+                                        body_bytes.extend_from_slice(&bytes);
+                                    },
+                                    Some(BodyChunk::Done) => break,
+                                    None => {
+                                        warn!("Failed to read all chunks from Unix socket request body");
+                                        break;
+                                    },
+                                }
+                            }
+                            Full::new(body_bytes.into()).map_err(|_| unreachable!()).boxed()
+                        },
+                    }
                 } else {
                     http_body_util::Empty::new()
                         .map_err(|_| unreachable!())
