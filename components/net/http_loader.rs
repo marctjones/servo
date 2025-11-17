@@ -72,8 +72,6 @@ use tokio_stream::wrappers::ReceiverStream;
 
 use crate::async_runtime::spawn_task;
 use crate::connector::{CertificateErrorOverrideManager, Connector, create_tls_config};
-// TransportUrl parsing is done in unix_connector.rs
-use crate::unix_connector::SocketMapping;
 use crate::cookie::ServoCookie;
 use crate::cookie_storage::CookieStorage;
 use crate::decoder::Decoder;
@@ -112,8 +110,6 @@ pub struct HttpState {
     pub client: Client<Connector, crate::connector::BoxedBody>,
     /// Unix domain socket client for local IPC connections
     pub unix_client: Option<Client<hyperlocal::UnixConnector, crate::connector::BoxedBody>>,
-    /// Socket path mappings for Unix domain sockets
-    pub socket_mapping: Option<SocketMapping>,
     pub override_manager: CertificateErrorOverrideManager,
     pub embedder_proxy: Mutex<EmbedderProxy>,
 }
@@ -2082,10 +2078,9 @@ async fn http_network_fetch(
                 .map(|t| t.transport() == &Transport::Unix)
                 .unwrap_or(false);
 
-            debug!("UDS check: url={}, is_unix_socket={}, unix_client={}, socket_mapping={}",
+            debug!("UDS check: url={}, is_unix_socket={}, unix_client={}",
                    url, is_unix_socket,
-                   context.state.unix_client.is_some(),
-                   context.state.socket_mapping.is_some());
+                   context.state.unix_client.is_some());
 
             let (res, msg) = if is_unix_socket && context.state.unix_client.is_some() {
                 // Unix socket request path
