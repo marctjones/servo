@@ -173,13 +173,28 @@ impl TransportUrl {
             Self::adjust_scheme_for_transport(scheme, &transport);
 
         // Step 4: Reconstruct URL for standard parser
+        // For Unix sockets, we need to extract the hostname from the authority_and_path
         let reconstructed = if transport == Transport::Unix {
-            // For Unix sockets, use a placeholder host and put path in the URL path
-            format!(
-                "{}://unix-socket/{}",
-                final_scheme,
-                authority_and_path.trim_start_matches('/')
-            )
+            // Unix socket URLs can have two forms:
+            // 1. Hostname-based: localhost/api → http://localhost/api
+            // 2. Path-based: /var/run/app.sock/api → http://unix-local/api (socket path stored separately)
+
+            if authority_and_path.starts_with('/') {
+                // Path-based: authority starts with /
+                // We use a special hostname "unix-local" for path-based sockets
+                format!("{}://unix-local{}", final_scheme, authority_and_path)
+            } else {
+                // Hostname-based: extract hostname from authority_and_path
+                // e.g., "localhost/api" → hostname="localhost", path="/api"
+                let parts: Vec<&str> = authority_and_path.splitn(2, '/').collect();
+                let hostname = parts[0];
+                let path = if parts.len() > 1 {
+                    format!("/{}", parts[1])
+                } else {
+                    "/".to_string()
+                };
+                format!("{}://{}{}", final_scheme, hostname, path)
+            }
         } else {
             // For TCP and other transports, use standard URL format
             format!("{}://{}", final_scheme, authority_and_path)
@@ -189,6 +204,13 @@ impl TransportUrl {
             "  Reconstructed URL: {} (original scheme: {})",
             reconstructed, original_scheme
         );
+
+        if transport == Transport::Unix {
+            debug!(
+                "  Unix socket - authority_and_path: {}, socket_path: {:?}",
+                authority_and_path, unix_socket_path
+            );
+        }
 
         // Step 5: Parse with standard ServoUrl parser
         let url = ServoUrl::parse(&reconstructed)?;

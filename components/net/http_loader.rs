@@ -2071,21 +2071,25 @@ async fn http_network_fetch(
         },
         _ => {
             // Check if this URL uses Unix socket transport
-            // TransportUrl converts http::unix//localhost/ to http://unix-socket/localhost/
-            // So we check for the special "unix-socket" host
-            let is_unix_socket = url.host_str() == Some("unix-socket");
+            // We determine this by trying to resolve a socket path for the URL
+            let socket_path_opt = if context.state.socket_mapping.is_some() {
+                context.state.socket_mapping.as_ref().unwrap()
+                    .get_socket_path_from_url(url.as_str())
+            } else {
+                None
+            };
 
-            debug!("UDS check: host_str={:?}, is_unix_socket={}, unix_client={}, socket_mapping={}",
-                   url.host_str(), is_unix_socket,
+            let is_unix_socket = socket_path_opt.is_some();
+
+            debug!("UDS check: url={}, has_socket_path={}, unix_client={}, socket_mapping={}",
+                   url, is_unix_socket,
                    context.state.unix_client.is_some(),
                    context.state.socket_mapping.is_some());
 
-            let (res, msg) = if is_unix_socket &&
-                context.state.unix_client.is_some() &&
-                context.state.socket_mapping.is_some()
-            {
+            let (res, msg) = if is_unix_socket && context.state.unix_client.is_some() {
                 // Unix socket request path
-                debug!("Routing request to Unix socket for URL: {}", url);
+                let socket_path = socket_path_opt.unwrap();
+                debug!("Routing request to Unix socket: {}", socket_path.display());
 
                 let unix_client = context.state.unix_client.as_ref().unwrap();
                 let socket_mapping = context.state.socket_mapping.as_ref().unwrap();

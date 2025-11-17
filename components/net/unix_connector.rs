@@ -148,38 +148,8 @@ impl SocketMapping {
     /// Get socket path from a URL, checking explicit path first, then hostname mappings
     pub fn get_socket_path_from_url(&self, url_str: &str) -> Option<PathBuf> {
         use crate::transport_url::TransportUrl;
-        use url::Url;
 
-        // Special case: If the URL has already been transformed to use "unix-socket" as the host,
-        // extract the actual hostname from the path.
-        // E.g., http://unix-socket/localhost/ -> hostname is "localhost"
-        if let Ok(url) = Url::parse(url_str) {
-            if url.host_str() == Some("unix-socket") {
-                // Extract hostname from the first path component
-                let path_segments: Vec<&str> = url.path()
-                    .trim_start_matches('/')
-                    .split('/')
-                    .collect();
-
-                if let Some(&hostname) = path_segments.first() {
-                    if !hostname.is_empty() {
-                        debug!("Extracted hostname '{}' from unix-socket URL", hostname);
-                        let socket_path = self.get_socket_path(hostname);
-
-                        // Validate the generated path
-                        if !validate_socket_path(&socket_path, Some(&self.default_socket_dir)) {
-                            warn!("Generated invalid socket path for host '{}': {}", hostname, socket_path.display());
-                            return None;
-                        }
-
-                        debug!("Mapped hostname '{}' to socket: {}", hostname, socket_path.display());
-                        return Some(socket_path);
-                    }
-                }
-            }
-        }
-
-        // Parse URL to check if it has explicit socket path (original format)
+        // Parse URL using TransportUrl to detect Unix socket transport
         if let Ok(transport_url) = TransportUrl::parse(url_str) {
             // If URL has explicit socket path, use it directly
             if let Some(socket_path_str) = transport_url.unix_socket_path() {
