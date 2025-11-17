@@ -9,9 +9,44 @@ Usage:
     ./run_gunicorn.sh
 """
 
+import sys
+from datetime import datetime
 from flask import Flask, jsonify, request, render_template_string
 
 app = Flask(__name__)
+
+# Color codes for terminal output
+class Colors:
+    BLUE = '\033[0;34m'
+    GREEN = '\033[0;32m'
+    YELLOW = '\033[1;33m'
+    CYAN = '\033[0;36m'
+    MAGENTA = '\033[0;35m'
+    BOLD = '\033[1m'
+    NC = '\033[0m'  # No Color
+
+def log_connection(endpoint, method, path, headers):
+    """Log connection details to terminal with debugging information"""
+    timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S.%f')[:-3]
+
+    print(f"\n{Colors.CYAN}{'=' * 70}{Colors.NC}", file=sys.stderr)
+    print(f"{Colors.BOLD}{Colors.GREEN}[UDS CONNECTION] {timestamp}{Colors.NC}", file=sys.stderr)
+    print(f"{Colors.CYAN}{'=' * 70}{Colors.NC}", file=sys.stderr)
+
+    print(f"{Colors.YELLOW}Endpoint:{Colors.NC} {endpoint}", file=sys.stderr)
+    print(f"{Colors.YELLOW}Method:{Colors.NC}   {method}", file=sys.stderr)
+    print(f"{Colors.YELLOW}Path:{Colors.NC}     {path}", file=sys.stderr)
+
+    # Show query string if present
+    if request.query_string:
+        print(f"{Colors.YELLOW}Query:{Colors.NC}    {request.query_string.decode('utf-8')}", file=sys.stderr)
+
+    print(f"\n{Colors.BLUE}HTTP Headers:{Colors.NC}", file=sys.stderr)
+    for header_name, header_value in headers:
+        print(f"  {Colors.CYAN}{header_name}:{Colors.NC} {header_value}", file=sys.stderr)
+
+    print(f"{Colors.CYAN}{'-' * 70}{Colors.NC}\n", file=sys.stderr)
+    sys.stderr.flush()
 
 HTML_TEMPLATE = '''
 <!DOCTYPE html>
@@ -244,6 +279,7 @@ HTML_TEMPLATE = '''
 
 @app.route('/')
 def index():
+    log_connection('/', request.method, request.path, request.headers.items())
     return render_template_string(
         HTML_TEMPLATE,
         method=request.method,
@@ -255,6 +291,7 @@ def index():
 
 @app.route('/api/data', methods=['GET', 'POST'])
 def api_data():
+    log_connection('/api/data', request.method, request.path, request.headers.items())
     return jsonify({
         'status': 'success',
         'message': 'Hello from Unix Socket API',
@@ -270,6 +307,7 @@ def api_data():
 
 @app.route('/test')
 def test_page():
+    log_connection('/test', request.method, request.path, request.headers.items())
     html = '''
     <!DOCTYPE html>
     <html>
@@ -294,6 +332,7 @@ def test_page():
 
 @app.route('/about')
 def about():
+    log_connection('/about', request.method, request.path, request.headers.items())
     html = '''
     <!DOCTYPE html>
     <html>
