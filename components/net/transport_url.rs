@@ -173,13 +173,29 @@ impl TransportUrl {
             Self::adjust_scheme_for_transport(scheme, &transport);
 
         // Step 4: Reconstruct URL for standard parser
+        // For Unix sockets, the authority component IS the socket path (path-based)
         let reconstructed = if transport == Transport::Unix {
-            // For Unix sockets, use a placeholder host and put path in the URL path
-            format!(
-                "{}://unix-socket/{}",
-                final_scheme,
-                authority_and_path.trim_start_matches('/')
-            )
+            // Per the extended URL spec: http::unix///tmp/app.sock/api
+            // - authority = /tmp/app.sock (the socket path)
+            // - path = /api (the HTTP request path)
+            //
+            // We use a placeholder hostname "uds" in the reconstructed URL
+            // The actual socket path is stored in the unix_socket_path field
+
+            // Extract the URL path portion (everything after the socket path)
+            let url_path = if let Some(ref socket_path) = unix_socket_path {
+                // Find where the socket path ends in authority_and_path
+                if authority_and_path.len() > socket_path.len() {
+                    &authority_and_path[socket_path.len()..]
+                } else {
+                    "/"
+                }
+            } else {
+                // No socket path detected - use root
+                "/"
+            };
+
+            format!("{}://uds{}", final_scheme, url_path)
         } else {
             // For TCP and other transports, use standard URL format
             format!("{}://{}", final_scheme, authority_and_path)
@@ -189,6 +205,13 @@ impl TransportUrl {
             "  Reconstructed URL: {} (original scheme: {})",
             reconstructed, original_scheme
         );
+
+        if transport == Transport::Unix {
+            debug!(
+                "  Unix socket - authority_and_path: {}, socket_path: {:?}",
+                authority_and_path, unix_socket_path
+            );
+        }
 
         // Step 5: Parse with standard ServoUrl parser
         let url = ServoUrl::parse(&reconstructed)?;

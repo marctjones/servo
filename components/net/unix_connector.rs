@@ -145,13 +145,13 @@ impl SocketMapping {
         }
     }
 
-    /// Get socket path from a URL, checking explicit path first, then hostname mappings
+    /// Get socket path from a URL using the extended URL spec (path-based)
     pub fn get_socket_path_from_url(&self, url_str: &str) -> Option<PathBuf> {
         use crate::transport_url::TransportUrl;
 
-        // Parse URL to check if it has explicit socket path
+        // Parse URL using TransportUrl to detect Unix socket transport
+        // Per the extended URL spec, the authority component IS the socket path
         if let Ok(transport_url) = TransportUrl::parse(url_str) {
-            // If URL has explicit socket path, use it directly
             if let Some(socket_path_str) = transport_url.unix_socket_path() {
                 let socket_path = PathBuf::from(socket_path_str);
 
@@ -164,22 +164,8 @@ impl SocketMapping {
                     return None;
                 }
 
-                debug!("Using explicit socket path from URL: {}", socket_path.display());
+                debug!("Using socket path from URL: {}", socket_path.display());
                 return Some(socket_path);
-            }
-
-            // Otherwise, try to map hostname to socket path
-            if let Some(host) = transport_url.host_str() {
-                let path = self.get_socket_path(host);
-
-                // Validate the generated path
-                if !validate_socket_path(&path, Some(&self.default_socket_dir)) {
-                    warn!("Generated invalid socket path for host '{}': {}", host, path.display());
-                    return None;
-                }
-
-                debug!("Mapped hostname '{}' to socket: {}", host, path.display());
-                return Some(path);
             }
         }
 
