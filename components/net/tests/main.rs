@@ -143,6 +143,22 @@ fn receive_credential_prompt_msgs(
 fn create_http_state(fc: Option<EmbedderProxy>) -> HttpState {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
+    // Check if Unix socket mode is enabled for tests
+    let unix_config = net::resource_thread::UnixSocketConfig::from_env();
+    let (unix_client, socket_mapping) = if unix_config.enabled {
+        use net::unix_connector::SocketMapping;
+        use std::path::PathBuf;
+
+        let mapping = SocketMapping::new(unix_config.socket_dir.clone());
+        for host_mapping in unix_config.mappings {
+            mapping.add_mapping(host_mapping.host, host_mapping.socket_path);
+        }
+        let client = create_unix_http_client();
+        (Some(client), Some(mapping))
+    } else {
+        (None, None)
+    };
+
     let override_manager = net::connector::CertificateErrorOverrideManager::new();
     HttpState {
         hsts_list: RwLock::new(net::hsts::HstsList::default()),
@@ -159,8 +175,8 @@ fn create_http_state(fc: Option<EmbedderProxy>) -> HttpState {
             ),
             net::connector::ConnectorMode::Tcp,
         ),
-        unix_client: None,
-        socket_mapping: None,
+        unix_client,
+        socket_mapping,
         override_manager,
         embedder_proxy: Mutex::new(fc.unwrap_or_else(|| create_embedder_proxy())),
     }
