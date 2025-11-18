@@ -4,11 +4,12 @@
 
 //! Transport layer types for network requests
 
+use malloc_size_of_derive::MallocSizeOf;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// Transport layer for network connections
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize, MallocSizeOf)]
 pub enum Transport {
     /// TCP/IP networking (default for most schemes)
     Tcp,
