@@ -27,9 +27,13 @@ use winit::event_loop::ActiveEventLoop;
 use winit::window::Window;
 
 use super::app_state::RunningAppState;
+use super::components::{TabBar, Toolbar, UrlBar};
+use super::components::tab_bar::TabEvent;
+use super::components::toolbar::ToolbarEvent;
 use super::events_loop::EventLoopProxy;
 use super::geometry::winit_position_to_euclid_point;
 use super::headed_window::Window as ServoWindow;
+use super::theme::ServoTheme;
 use crate::desktop::headed_window::INITIAL_WINDOW_TITLE;
 use crate::desktop::window_trait::WindowPortsMethods;
 use crate::prefs::{EXPERIMENTAL_PREFS, ServoShellPreferences};
@@ -67,6 +71,14 @@ pub struct Minibrowser {
 
     /// Whether the user has enabled experimental preferences.
     experimental_prefs_enabled: bool,
+
+    /// Modern UI theme
+    theme: ServoTheme,
+
+    /// UI Components
+    url_bar: UrlBar,
+    tab_bar: TabBar,
+    toolbar: Toolbar,
 }
 
 pub enum MinibrowserEvent {
@@ -129,6 +141,18 @@ impl Minibrowser {
             options.fallback_theme = egui::Theme::Light;
         });
 
+        // Initialize theme based on system preference
+        let theme = if context.egui_ctx.style().visuals.dark_mode {
+            ServoTheme::dark()
+        } else {
+            ServoTheme::light()
+        };
+
+        // Initialize UI components
+        let url_bar = UrlBar::new(theme.clone());
+        let tab_bar = TabBar::new(theme.clone());
+        let toolbar = Toolbar::new(theme.clone());
+
         Self {
             rendering_context,
             context,
@@ -144,6 +168,10 @@ impl Minibrowser {
             can_go_forward: false,
             favicon_textures: Default::default(),
             experimental_prefs_enabled: preferences.experimental_prefs_enabled,
+            theme,
+            url_bar,
+            tab_bar,
+            toolbar,
         }
     }
 
@@ -317,51 +345,34 @@ impl Minibrowser {
         } = self;
 
         context.run(winit_window, |ctx| {
+            // Apply modern theme to context
+            self.theme.apply_to_context(ctx);
+
             load_pending_favicons(ctx, state, favicon_textures);
 
             // TODO: While in fullscreen add some way to mitigate the increased phishing risk
             // when not displaying the URL bar: https://github.com/servo/servo/issues/32443
             if winit_window.fullscreen().is_none() {
                 let frame = egui::Frame::default()
-                    .fill(ctx.style().visuals.window_fill)
-                    .inner_margin(4.0);
+                    .fill(self.theme.colors.surface)
+                    .inner_margin(self.theme.spacing.toolbar_padding);
+
                 TopBottomPanel::top("toolbar").frame(frame).show(ctx, |ui| {
                     ui.allocate_ui_with_layout(
                         ui.available_size(),
                         egui::Layout::left_to_right(egui::Align::Center),
                         |ui| {
-                            if ui
-                                .add_enabled(self.can_go_back, Minibrowser::toolbar_button("⏴"))
-                                .clicked()
-                            {
-                                event_queue.push(MinibrowserEvent::Back);
-                            }
+                            // Navigation buttons using new toolbar component
+                            self.toolbar.show_navigation(ui, self.can_go_back, self.can_go_forward);
 
-                            if ui
-                                .add_enabled(self.can_go_forward, Minibrowser::toolbar_button("⏵"))
-                                .clicked()
-                            {
-                                event_queue.push(MinibrowserEvent::Forward);
-                            }
+                            ui.add_space(self.theme.spacing.sm);
 
-                            match self.load_status {
-                                LoadStatus::Started | LoadStatus::HeadParsed => {
-                                    if ui.add(Minibrowser::toolbar_button("X")).clicked() {
-                                        warn!("Do not support stop yet.");
-                                    }
-                                },
-                                LoadStatus::Complete => {
-                                    if ui.add(Minibrowser::toolbar_button("↻")).clicked() {
-                                        event_queue.push(MinibrowserEvent::Reload);
-                                    }
-                                },
-                            }
-                            ui.add_space(2.0);
-
+                            // Enhanced URL bar with transport badges
                             ui.allocate_ui_with_layout(
                                 ui.available_size(),
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
+                                    // Experimental prefs toggle
                                     let prefs_toggle = ui
                                         .toggle_value(&mut self.experimental_prefs_enabled, "☢")
                                         .on_hover_text("Enable experimental prefs");
@@ -375,72 +386,72 @@ impl Minibrowser {
                                         event_queue.push(MinibrowserEvent::ReloadAll);
                                     }
 
-                                    let location_id = egui::Id::new("location_input");
-                                    let location_field = ui.add_sized(
-                                        ui.available_size(),
-                                        egui::TextEdit::singleline(location).id(location_id),
+                                    ui.add_space(self.theme.spacing.sm);
+
+                                    // Modern URL bar with transport awareness
+                                    let mut on_go = None;
+                                    let mut on_reload = false;
+                                    self.url_bar.show(
+                                        ui,
+                                        location,
+                                        location_dirty,
+                                        self.load_status,
+                                        &mut on_go,
+                                        &mut on_reload,
                                     );
 
-                                    if location_field.changed() {
-                                        *location_dirty = true;
+                                    if let Some(url) = on_go {
+                                        event_queue.push(MinibrowserEvent::Go(url));
                                     }
-                                    // Handle adddress bar shortcut.
-                                    if ui.input(|i| {
-                                        if cfg!(target_os = "macos") {
-                                            i.clone().consume_key(Modifiers::COMMAND, Key::L)
-                                        } else {
-                                            i.clone().consume_key(Modifiers::COMMAND, Key::L) ||
-                                                i.clone().consume_key(Modifiers::ALT, Key::D)
-                                        }
-                                    }) {
-                                        // The focus request immediately makes gained_focus return true.
-                                        location_field.request_focus();
-                                    }
-                                    // Select address bar text when it's focused (click or shortcut).
-                                    if location_field.gained_focus() {
-                                        if let Some(mut state) =
-                                            TextEditState::load(ui.ctx(), location_id)
-                                        {
-                                            // Select the whole input.
-                                            state.cursor.set_char_range(Some(CCursorRange::two(
-                                                CCursor::new(0),
-                                                CCursor::new(location.len()),
-                                            )));
-                                            state.store(ui.ctx(), location_id);
-                                        }
-                                    }
-                                    // Navigate to address when enter is pressed in the address bar.
-                                    if location_field.lost_focus() &&
-                                        ui.input(|i| i.clone().key_pressed(Key::Enter))
-                                    {
-                                        event_queue.push(MinibrowserEvent::Go(location.clone()));
+                                    if on_reload {
+                                        event_queue.push(MinibrowserEvent::Reload);
                                     }
                                 },
                             );
+
+                            // Handle toolbar events
+                            for event in self.toolbar.take_events() {
+                                match event {
+                                    ToolbarEvent::Back => event_queue.push(MinibrowserEvent::Back),
+                                    ToolbarEvent::Forward => event_queue.push(MinibrowserEvent::Forward),
+                                    ToolbarEvent::Reload => event_queue.push(MinibrowserEvent::Reload),
+                                }
+                            }
                         },
                     );
                 });
             };
 
-            // A simple Tab header strip
-            TopBottomPanel::top("tabs").show(ctx, |ui| {
-                ui.allocate_ui_with_layout(
-                    ui.available_size(),
-                    egui::Layout::left_to_right(egui::Align::Center),
-                    |ui| {
-                        for (id, webview) in state.webviews().into_iter() {
-                            let favicon = favicon_textures
-                                .get(&id)
-                                .map(|(_, favicon)| favicon)
-                                .copied();
-                            Self::browser_tab(ui, webview, event_queue, favicon);
+            // Modern tab bar with enhanced styling
+            TopBottomPanel::top("tabs")
+                .frame(egui::Frame::default()
+                    .fill(self.theme.colors.surface_variant)
+                    .inner_margin(egui::Margin::symmetric(
+                        self.theme.spacing.sm,
+                        self.theme.spacing.xs
+                    ))
+                )
+                .show(ctx, |ui| {
+                    // Show modern tab bar
+                    self.tab_bar.show(ui, state.webviews(), favicon_textures);
+
+                    // Handle tab events
+                    for event in self.tab_bar.take_events() {
+                        match event {
+                            TabEvent::Select(id) => {
+                                if let Some(webview) = state.webview_by_id(id) {
+                                    webview.focus();
+                                }
+                            },
+                            TabEvent::Close(id) => {
+                                event_queue.push(MinibrowserEvent::CloseWebView(id));
+                            },
+                            TabEvent::New => {
+                                event_queue.push(MinibrowserEvent::NewWebView);
+                            },
                         }
-                        if ui.add(Minibrowser::toolbar_button("+")).clicked() {
-                            event_queue.push(MinibrowserEvent::NewWebView);
-                        }
-                    },
-                );
-            });
+                    }
+                });
 
             // The toolbar height is where the Context’s available rect starts.
             // For reasons that are unclear, the TopBottomPanel’s ui cursor exceeds this by one egui

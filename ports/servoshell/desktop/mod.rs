@@ -8,6 +8,7 @@ mod accelerated_gl_media;
 pub(crate) mod app;
 mod app_state;
 pub(crate) mod cli;
+mod components;
 mod dialog;
 pub(crate) mod events_loop;
 mod gamepad;
@@ -17,6 +18,7 @@ mod headless_window;
 mod keyutils;
 mod minibrowser;
 mod protocols;
+mod theme;
 mod tracing;
 #[cfg(feature = "webxr")]
 mod webxr;
