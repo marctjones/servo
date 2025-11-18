@@ -18,6 +18,7 @@ mod image_cache;
 mod resource_thread;
 mod subresource_integrity;
 mod unix_socket_tests;
+mod request_transport_tests;
 use core::convert::Infallible;
 use std::collections::HashMap;
 use std::fs::File;
