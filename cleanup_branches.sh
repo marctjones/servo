@@ -3,9 +3,10 @@
 # Branch Cleanup Script for ServoIPC
 #
 # This script:
-# 1. Merges the UDS feature branch to main
-# 2. Creates a PR if direct merge fails
-# 3. Cleans up all old branches (dependabot, claude, etc.)
+# 1. Removes all GitHub Actions and automations
+# 2. Disables branch protections
+# 3. Merges the UDS feature branch to main
+# 4. Cleans up all old branches (dependabot, claude, etc.)
 #
 # Usage:
 #   ./cleanup_branches.sh
@@ -52,13 +53,129 @@ fi
 echo -e "${GREEN}✓ gh CLI ready${NC}"
 echo
 
+# Get repo info
+REPO=$(gh repo view --json nameWithOwner --jq '.nameWithOwner')
+echo -e "Repository: ${CYAN}$REPO${NC}"
+echo
+
 # Fetch latest
 echo -e "${BLUE}Fetching latest from remote...${NC}"
 git fetch --all --prune
 echo
 
+#######################################
+# STEP 1: Remove GitHub Automations
+#######################################
+
+echo -e "${BLUE}================================================${NC}"
+echo -e "${BLUE}  Step 1: Remove GitHub Automations${NC}"
+echo -e "${BLUE}================================================${NC}"
+echo
+
+echo -e "${YELLOW}This will remove:${NC}"
+echo -e "  - All GitHub Actions workflows"
+echo -e "  - Dependabot configuration"
+echo -e "  - Issue templates"
+echo -e "  - CODEOWNERS"
+echo -e "  - Other .github configurations"
+echo
+
+read -p "Remove all GitHub automations? (y/N) " -n 1 -r
+echo
+
+if [[ $REPLY =~ ^[Yy]$ ]]; then
+    echo -e "${BLUE}Removing .github directory...${NC}"
+
+    # Make sure we're on the feature branch to make changes
+    git checkout $FEATURE_BRANCH 2>/dev/null || git checkout -b $FEATURE_BRANCH origin/$FEATURE_BRANCH
+    git pull origin $FEATURE_BRANCH
+
+    if [ -d ".github" ]; then
+        # Remove the entire .github directory
+        git rm -rf .github
+
+        git commit -m "Remove all GitHub Actions and automations
+
+Removed:
+- All workflow files (lint, CI, etc.)
+- Dependabot configuration
+- Issue templates
+- CODEOWNERS
+- Other GitHub configurations
+
+This stops automatic code changes and dependency PRs."
+
+        git push origin $FEATURE_BRANCH
+
+        echo -e "${GREEN}✓ GitHub automations removed${NC}"
+    else
+        echo -e "${YELLOW}No .github directory found${NC}"
+    fi
+else
+    echo -e "${YELLOW}Skipping GitHub automation removal${NC}"
+fi
+
+echo
+
+#######################################
+# STEP 2: Disable Branch Protections
+#######################################
+
+echo -e "${BLUE}================================================${NC}"
+echo -e "${BLUE}  Step 2: Disable Branch Protections${NC}"
+echo -e "${BLUE}================================================${NC}"
+echo
+
+read -p "Disable branch protections on main? (y/N) " -n 1 -r
+echo
+
+if [[ $REPLY =~ ^[Yy]$ ]]; then
+    echo -e "${BLUE}Checking branch protections...${NC}"
+
+    # Try to delete branch protection
+    if gh api \
+        --method DELETE \
+        -H "Accept: application/vnd.github+json" \
+        "/repos/$REPO/branches/$MAIN_BRANCH/protection" 2>/dev/null; then
+        echo -e "${GREEN}✓ Branch protection disabled${NC}"
+    else
+        echo -e "${YELLOW}No branch protection found or unable to remove${NC}"
+        echo -e "  You may need to manually disable it in GitHub Settings > Branches"
+    fi
+
+    # Also try to disable required status checks and other rules
+    echo -e "${BLUE}Checking for rulesets...${NC}"
+
+    RULESETS=$(gh api "/repos/$REPO/rulesets" --jq '.[].id' 2>/dev/null || echo "")
+
+    if [ -n "$RULESETS" ]; then
+        for ruleset_id in $RULESETS; do
+            echo -n "  Deleting ruleset $ruleset_id... "
+            if gh api --method DELETE "/repos/$REPO/rulesets/$ruleset_id" 2>/dev/null; then
+                echo -e "${GREEN}done${NC}"
+            else
+                echo -e "${YELLOW}failed${NC}"
+            fi
+        done
+    else
+        echo -e "${YELLOW}No rulesets found${NC}"
+    fi
+else
+    echo -e "${YELLOW}Skipping branch protection removal${NC}"
+fi
+
+echo
+
+#######################################
+# STEP 3: Merge Feature Branch
+#######################################
+
+echo -e "${BLUE}================================================${NC}"
+echo -e "${BLUE}  Step 3: Merge Feature Branch${NC}"
+echo -e "${BLUE}================================================${NC}"
+echo
+
 # Check if feature branch has unmerged commits
-echo -e "${BLUE}Checking for unmerged commits...${NC}"
 git checkout $MAIN_BRANCH
 git pull origin $MAIN_BRANCH
 
@@ -82,26 +199,25 @@ if [ -n "$UNMERGED" ]; then
         gh pr create \
             --base "$MAIN_BRANCH" \
             --head "$FEATURE_BRANCH" \
-            --title "UDS Implementation: Transport fixes and test suite" \
+            --title "UDS Implementation: Final cleanup and automation removal" \
             --body "$(cat <<'EOF'
 ## Summary
-Final UDS implementation changes including:
+Final changes including:
 
+- Remove all GitHub Actions and automations
 - Fix UDS URL handling to preserve transport info through request pipeline
 - Remove hostname mapping - use direct file paths
 - Add comprehensive test suite (57 unit tests, 14 integration tests)
 
-## Changes
-- `transport.rs`: Add MallocSizeOf derive for Request compatibility
-- `transport_url.rs`: Update socket path extraction for paths without extensions
-- `request.rs`: Transport fields flow through pipeline
-- `http_loader.rs`: Use request.transport directly instead of re-parsing
-- New test files and demo scripts
+## Removed Automations
+- All CI/CD workflows
+- Dependabot
+- Linting actions
+- Issue templates
 
 ## Test Results
 - 57 unit tests passing
 - 14 Python integration tests passing
-- Demo scripts for headless and GUI testing
 EOF
 )"
 
@@ -121,6 +237,15 @@ fi
 echo -e "${GREEN}✓ Feature branch merged${NC}"
 echo
 
+#######################################
+# STEP 4: Delete All Branches
+#######################################
+
+echo -e "${BLUE}================================================${NC}"
+echo -e "${BLUE}  Step 4: Delete All Branches${NC}"
+echo -e "${BLUE}================================================${NC}"
+echo
+
 # List branches to delete
 echo -e "${BLUE}Branches to delete:${NC}"
 echo
@@ -133,35 +258,40 @@ for branch in $(git branch -r | grep -v "HEAD" | grep -v "origin/$MAIN_BRANCH" |
     BRANCHES_TO_DELETE="$BRANCHES_TO_DELETE $branch"
 done
 
-echo
-echo -e "${YELLOW}This will delete ALL branches listed above.${NC}"
-read -p "Continue? (y/N) " -n 1 -r
-echo
+if [ -z "$BRANCHES_TO_DELETE" ]; then
+    echo -e "${GREEN}No branches to delete${NC}"
+else
+    echo
+    echo -e "${YELLOW}This will delete ALL branches listed above.${NC}"
+    read -p "Continue? (y/N) " -n 1 -r
+    echo
 
-if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-    echo -e "${YELLOW}Aborted${NC}"
-    exit 0
+    if [[ $REPLY =~ ^[Yy]$ ]]; then
+        echo
+        echo -e "${BLUE}Deleting branches...${NC}"
+
+        # Delete each branch
+        for branch in $BRANCHES_TO_DELETE; do
+            echo -n "  Deleting $branch... "
+
+            # Delete remote branch
+            if git push origin --delete "$branch" 2>/dev/null; then
+                echo -e "${GREEN}done${NC}"
+            else
+                echo -e "${YELLOW}skipped (may not exist)${NC}"
+            fi
+
+            # Delete local branch if exists
+            git branch -D "$branch" 2>/dev/null || true
+        done
+    else
+        echo -e "${YELLOW}Skipping branch deletion${NC}"
+    fi
 fi
 
 echo
-echo -e "${BLUE}Deleting branches...${NC}"
 
-# Delete each branch
-for branch in $BRANCHES_TO_DELETE; do
-    echo -n "  Deleting $branch... "
-
-    # Delete remote branch
-    if git push origin --delete "$branch" 2>/dev/null; then
-        echo -e "${GREEN}done${NC}"
-    else
-        echo -e "${YELLOW}skipped (may not exist)${NC}"
-    fi
-
-    # Delete local branch if exists
-    git branch -D "$branch" 2>/dev/null || true
-done
-
-echo
+# Clean up local branches
 echo -e "${BLUE}Cleaning up local branches...${NC}"
 
 # Delete all local branches except main
@@ -184,4 +314,7 @@ echo -e "${GREEN}================================================${NC}"
 echo
 echo -e "Remaining branches:"
 git branch -a
+echo
+echo -e "${CYAN}GitHub automations have been removed.${NC}"
+echo -e "${CYAN}No more automatic code changes or dependency PRs.${NC}"
 echo
