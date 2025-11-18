@@ -40,7 +40,7 @@ use hyper::service::service_fn;
 use hyper::{Request as HyperRequest, Response as HyperResponse};
 use hyper_util::rt::tokio::TokioIo;
 use net::async_runtime::{init_async_runtime, spawn_blocking_task, spawn_task};
-use net::connector::{CACertificates, create_http_client, create_tls_config};
+use net::connector::{CACertificates, create_http_client, create_tls_config, create_unix_http_client};
 use net::fetch::cors_cache::CorsCache;
 use net::fetch::methods::{self, FetchContext};
 use net::filemanager_thread::FileManager;
@@ -143,21 +143,8 @@ fn receive_credential_prompt_msgs(
 fn create_http_state(fc: Option<EmbedderProxy>) -> HttpState {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
-    // Check if Unix socket mode is enabled for tests
-    let unix_config = net::resource_thread::UnixSocketConfig::from_env();
-    let (unix_client, socket_mapping) = if unix_config.enabled {
-        use net::unix_connector::SocketMapping;
-        use std::path::PathBuf;
-
-        let mapping = SocketMapping::new(unix_config.socket_dir.clone());
-        for host_mapping in unix_config.mappings {
-            mapping.add_mapping(host_mapping.host, host_mapping.socket_path);
-        }
-        let client = create_unix_http_client();
-        (Some(client), Some(mapping))
-    } else {
-        (None, None)
-    };
+    // Always create Unix client for extended URL spec support
+    let unix_client = Some(create_unix_http_client());
 
     let override_manager = net::connector::CertificateErrorOverrideManager::new();
     HttpState {
@@ -173,10 +160,8 @@ fn create_http_state(fc: Option<EmbedderProxy>) -> HttpState {
                 false, /* ignore_certificate_errors */
                 override_manager.clone(),
             ),
-            net::connector::ConnectorMode::Tcp,
         ),
         unix_client,
-        socket_mapping,
         override_manager,
         embedder_proxy: Mutex::new(fc.unwrap_or_else(|| create_embedder_proxy())),
     }
