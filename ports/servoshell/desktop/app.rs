@@ -273,7 +273,7 @@ impl App {
             match event {
                 MinibrowserEvent::Go(location) => {
                     minibrowser.update_location_dirty(false);
-                    let Some(url) = location_bar_input_to_url(
+                    let Some((url, transport, socket_path)) = location_bar_input_to_url(
                         &location.clone(),
                         &self.servoshell_preferences.searchpage,
                     ) else {
@@ -281,6 +281,9 @@ impl App {
                         break;
                     };
                     if let Some(focused_webview) = state.focused_webview() {
+                        // For now, just load the URL - transport info will be re-parsed in http_loader
+                        // TODO: Pass transport info through load() when WebView API supports it
+                        debug!("Loading URL with transport {:?}, socket_path {:?}", transport, socket_path);
                         focused_webview.load(url.into_url());
                     }
                 },

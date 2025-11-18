@@ -4,6 +4,8 @@
 
 #![deny(unsafe_code)]
 
+pub mod transport;
+
 use std::fmt::Display;
 use std::sync::{LazyLock, OnceLock};
 use std::thread::{self, JoinHandle};

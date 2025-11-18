@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 use crate::policy_container::{PolicyContainer, RequestPolicyContainer};
 use crate::response::{HttpsState, Response};
+use crate::transport::Transport;
 use crate::{ReferrerPolicy, ResourceTimingType};
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, MallocSizeOf, PartialEq, Serialize)]
@@ -483,6 +484,11 @@ pub struct RequestBuilder {
     pub response_tainting: ResponseTainting,
     /// Servo internal: if crash details are present, trigger a crash error page with these details.
     pub crash: Option<String>,
+
+    /// Transport layer for this request (TCP, Unix, QUIC)
+    pub transport: Option<Transport>,
+    /// Unix socket path if transport is Unix
+    pub unix_socket_path: Option<String>,
 }
 
 impl RequestBuilder {
@@ -520,6 +526,8 @@ impl RequestBuilder {
             https_state: HttpsState::None,
             response_tainting: ResponseTainting::Basic,
             crash: None,
+            transport: None,
+            unix_socket_path: None,
         }
     }
 
@@ -642,6 +650,18 @@ impl RequestBuilder {
         self
     }
 
+    /// Set transport layer for this request
+    pub fn transport(mut self, transport: Option<Transport>) -> Self {
+        self.transport = transport;
+        self
+    }
+
+    /// Set Unix socket path for Unix transport requests
+    pub fn unix_socket_path(mut self, path: Option<String>) -> Self {
+        self.unix_socket_path = path;
+        self
+    }
+
     /// <https://fetch.spec.whatwg.org/#concept-request-policy-container>
     pub fn policy_container(mut self, policy_container: PolicyContainer) -> RequestBuilder {
         self.policy_container = RequestPolicyContainer::PolicyContainer(policy_container);
@@ -686,6 +706,10 @@ impl RequestBuilder {
     }
 
     pub fn build(self) -> Request {
+        // For now, just use the explicitly set transport or default to TCP
+        // URL parsing for transport happens in the net crate
+        let (transport, unix_socket_path) = (self.transport, self.unix_socket_path);
+
         let mut request = Request::new(
             self.id,
             self.url.clone(),
@@ -725,6 +749,8 @@ impl RequestBuilder {
         request.policy_container = self.policy_container;
         request.insecure_requests_policy = self.insecure_requests_policy;
         request.has_trustworthy_ancestor_origin = self.has_trustworthy_ancestor_origin;
+        request.transport = transport.unwrap_or(Transport::Tcp);
+        request.unix_socket_path = unix_socket_path;
         request
     }
 }
@@ -806,6 +832,11 @@ pub struct Request {
     pub https_state: HttpsState,
     /// Servo internal: if crash details are present, trigger a crash error page with these details.
     pub crash: Option<String>,
+
+    /// Transport layer for this request (TCP, Unix, QUIC)
+    pub transport: Transport,
+    /// Unix socket path if transport is Unix
+    pub unix_socket_path: Option<String>,
 }
 
 impl Request {
@@ -854,6 +885,8 @@ impl Request {
             has_trustworthy_ancestor_origin: false,
             https_state,
             crash: None,
+            transport: Transport::Tcp,
+            unix_socket_path: None,
         }
     }
 

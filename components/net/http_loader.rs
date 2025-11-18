@@ -2071,34 +2071,29 @@ async fn http_network_fetch(
         },
         _ => {
             // Check if this URL uses Unix socket transport
-            // Parse with TransportUrl to check the transport field directly
-            use crate::transport_url::TransportUrl;
+            // Use transport info from request instead of re-parsing URL
             use crate::transport_url::Transport;
             use std::path::PathBuf;
 
-            let transport_url_opt = TransportUrl::parse(url.as_str()).ok();
-            let is_unix_socket = transport_url_opt
-                .as_ref()
-                .map(|t| t.transport() == &Transport::Unix)
-                .unwrap_or(false);
+            let is_unix_socket = request.transport == Transport::Unix;
 
-            debug!("UDS check: url={}, is_unix_socket={}, unix_client={}, socket_mapping={}",
-                   url, is_unix_socket,
-                   context.state.unix_client.is_some(),
-                   context.state.socket_mapping.is_some());
+            debug!("UDS check: url={}, transport={:?}, socket_path={:?}, unix_client={}",
+                   url,
+                   request.transport,
+                   request.unix_socket_path,
+                   context.state.unix_client.is_some());
 
             let (res, msg) = if is_unix_socket && context.state.unix_client.is_some() {
                 // Unix socket request path
                 let unix_client = context.state.unix_client.as_ref().unwrap();
-                let transport_url = transport_url_opt.unwrap();
 
-                // Get socket path directly from TransportUrl
-                let socket_path_str = match transport_url.unix_socket_path() {
-                    Some(path) => path,
+                // Get socket path directly from request
+                let socket_path_str = match &request.unix_socket_path {
+                    Some(path) => path.clone(),
                     None => {
-                        warn!("Unix transport URL missing socket path: {}", url);
+                        warn!("Unix transport request missing socket path for URL: {}", url);
                         return Response::network_error(NetworkError::Internal(
-                            "Unix socket path not found".into(),
+                            "Unix socket path not found in request".into(),
                         ));
                     }
                 };
