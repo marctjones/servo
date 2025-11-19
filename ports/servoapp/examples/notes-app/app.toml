@@ -1,0 +1,34 @@
+# ServoApp Configuration - Notes App with Native APIs
+#
+# A desktop notes application demonstrating ServoApp's native
+# integration capabilities: file dialogs, clipboard, notifications.
+
+[app]
+name = "ServoNotes"
+version = "1.0.0"
+
+[backend]
+# Command to start the Flask backend with native APIs
+command = "gunicorn --bind unix:/tmp/notes-app.sock --workers 1 --threads 2 app:app"
+
+# Path to the Unix Domain Socket
+socket_path = "/tmp/notes-app.sock"
+
+# Working directory for the backend process
+working_directory = "./backend"
+
+# Timeout in seconds to wait for the backend to start
+startup_timeout = 10
+
+[window]
+width = 900
+height = 700
+title = "ServoNotes"
+resizable = true
+
+[ui]
+# Entry point URL path (relative to socket)
+entry_point = "/"
+
+# Open external links in system browser
+external_links_in_browser = true
