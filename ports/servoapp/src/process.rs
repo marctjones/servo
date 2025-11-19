@@ -43,9 +43,7 @@ impl BackendProcess {
         // Parse command into program and arguments
         let parts: Vec<&str> = config.command.split_whitespace().collect();
         if parts.is_empty() {
-            return Err(ProcessError::InvalidCommand(
-                "Empty command".to_string(),
-            ));
+            return Err(ProcessError::InvalidCommand("Empty command".to_string()));
         }
 
         let program = parts[0];
@@ -156,10 +154,10 @@ impl BackendProcess {
         match self.child.wait() {
             Ok(status) => {
                 info!("Backend process exited with: {}", status);
-            }
+            },
             Err(e) => {
                 warn!("Failed to wait for process: {}", e);
-            }
+            },
         }
 
         // Clean up socket file
@@ -273,10 +271,7 @@ mod tests {
         let config = test_config();
         let process = BackendProcess::spawn(&config).unwrap();
 
-        assert_eq!(
-            process.socket_path(),
-            Path::new("/tmp/test-servoapp.sock")
-        );
+        assert_eq!(process.socket_path(), Path::new("/tmp/test-servoapp.sock"));
     }
 
     #[test]
@@ -331,7 +326,7 @@ mod tests {
         let result = process.wait_for_socket(Duration::from_millis(100));
         assert!(result.is_err());
         match result {
-            Err(ProcessError::SocketTimeout) => {}
+            Err(ProcessError::SocketTimeout) => {},
             _ => panic!("Expected SocketTimeout error"),
         }
     }

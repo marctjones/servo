@@ -220,10 +220,10 @@ fn parse_font_filenames(font_files: Vec<PathBuf>) -> Vec<FontFamily> {
         let mut name_components = name_components;
         // If we remove all the modifiers, we are left with the family name
         name_components.retain(|component| {
-            !weight_aliases.contains(component) &&
-                !style_modifiers.contains(component) &&
-                !width_modifiers.contains(component) &&
-                !component.is_empty()
+            !weight_aliases.contains(component)
+                && !style_modifiers.contains(component)
+                && !width_modifiers.contains(component)
+                && !component.is_empty()
         });
         name_components.insert(0, "HarmonyOS Sans");
         let family_name = name_components.join(" ");
@@ -535,18 +535,18 @@ pub fn fallback_font_families(options: FallbackFontSelectionOptions) -> Vec<&'st
             UnicodeBlock::Ethiopic | UnicodeBlock::EthiopicSupplement => {
                 families.push("Noto Sans Ethiopic");
             },
-            UnicodeBlock::HangulCompatibilityJamo |
-            UnicodeBlock::HangulJamo |
-            UnicodeBlock::HangulJamoExtendedA |
-            UnicodeBlock::HangulJamoExtendedB |
-            UnicodeBlock::HangulSyllables => {
+            UnicodeBlock::HangulCompatibilityJamo
+            | UnicodeBlock::HangulJamo
+            | UnicodeBlock::HangulJamoExtendedA
+            | UnicodeBlock::HangulJamoExtendedB
+            | UnicodeBlock::HangulSyllables => {
                 families.push("Noto Sans CJK");
                 families.push("Noto Serif CJK");
                 families.push("Noto Sans KR");
             },
-            UnicodeBlock::Hiragana |
-            UnicodeBlock::Katakana |
-            UnicodeBlock::KatakanaPhoneticExtensions => {
+            UnicodeBlock::Hiragana
+            | UnicodeBlock::Katakana
+            | UnicodeBlock::KatakanaPhoneticExtensions => {
                 families.push("Noto Sans CJK");
                 families.push("Noto Serif CJK");
                 families.push("Noto Sans JP");

@@ -109,8 +109,8 @@ impl TextRunSegment {
         let current_font_key_and_metrics = &fonts[self.font_index];
         let painter_id = layout_context.painter_id;
         let font_context = &layout_context.font_context;
-        if new_font.key(painter_id, font_context) != current_font_key_and_metrics.key ||
-            new_font.descriptor.pt_size != current_font_key_and_metrics.pt_size
+        if new_font.key(painter_id, font_context) != current_font_key_and_metrics.key
+            || new_font.descriptor.pt_size != current_font_key_and_metrics.pt_size
         {
             return false;
         }
@@ -202,9 +202,9 @@ impl TextRunSegment {
         self.break_at_start = false;
 
         let text_style = parent_style.get_inherited_text().clone();
-        let can_break_anywhere = text_style.word_break == WordBreak::BreakAll ||
-            text_style.overflow_wrap == OverflowWrap::Anywhere ||
-            text_style.overflow_wrap == OverflowWrap::BreakWord;
+        let can_break_anywhere = text_style.word_break == WordBreak::BreakAll
+            || text_style.overflow_wrap == OverflowWrap::Anywhere
+            || text_style.overflow_wrap == OverflowWrap::BreakWord;
 
         let mut last_slice = self.range.start..self.range.start;
         for break_index in linebreak_iter {
@@ -240,9 +240,9 @@ impl TextRunSegment {
                 // newline.
                 //
                 // An exception to this is if the style tells us that we can break in the middle of words.
-                if text_style.white_space_collapse == WhiteSpaceCollapse::BreakSpaces &&
-                    first_white_space_character != '\n' &&
-                    !can_break_anywhere
+                if text_style.white_space_collapse == WhiteSpaceCollapse::BreakSpaces
+                    && first_white_space_character != '\n'
+                    && !can_break_anywhere
                 {
                     whitespace.start += first_white_space_character.len_utf8();
                     options
@@ -255,10 +255,10 @@ impl TextRunSegment {
 
             // If there's no whitespace and `word-break` is set to `keep-all`, try increasing the slice.
             // TODO: This should only happen for CJK text.
-            if !ends_with_whitespace &&
-                *break_index != self.range.end &&
-                text_style.word_break == WordBreak::KeepAll &&
-                !can_break_anywhere
+            if !ends_with_whitespace
+                && *break_index != self.range.end
+                && text_style.word_break == WordBreak::KeepAll
+                && !can_break_anywhere
             {
                 continue;
             }
@@ -276,8 +276,8 @@ impl TextRunSegment {
             }
 
             options.flags.insert(
-                ShapingFlags::IS_WHITESPACE_SHAPING_FLAG |
-                    ShapingFlags::ENDS_WITH_WHITESPACE_SHAPING_FLAG,
+                ShapingFlags::IS_WHITESPACE_SHAPING_FLAG
+                    | ShapingFlags::ENDS_WITH_WHITESPACE_SHAPING_FLAG,
             );
 
             // If `white-space-collapse: break-spaces` is active, insert a line breaking opportunity
@@ -597,11 +597,11 @@ fn char_does_not_change_font(character: char) -> bool {
     }
 
     let class = linebreak_property(character);
-    class == XI_LINE_BREAKING_CLASS_CM ||
-        class == XI_LINE_BREAKING_CLASS_GL ||
-        class == XI_LINE_BREAKING_CLASS_ZW ||
-        class == XI_LINE_BREAKING_CLASS_WJ ||
-        class == XI_LINE_BREAKING_CLASS_ZWJ
+    class == XI_LINE_BREAKING_CLASS_CM
+        || class == XI_LINE_BREAKING_CLASS_GL
+        || class == XI_LINE_BREAKING_CLASS_ZW
+        || class == XI_LINE_BREAKING_CLASS_WJ
+        || class == XI_LINE_BREAKING_CLASS_ZWJ
 }
 
 pub(super) fn add_or_get_font(
@@ -611,8 +611,8 @@ pub(super) fn add_or_get_font(
 ) -> usize {
     let font_instance_key = font.key(layout_context.painter_id, &layout_context.font_context);
     for (index, ifc_font_info) in ifc_fonts.iter().enumerate() {
-        if ifc_font_info.key == font_instance_key &&
-            ifc_font_info.pt_size == font.descriptor.pt_size
+        if ifc_font_info.key == font_instance_key
+            && ifc_font_info.pt_size == font.descriptor.pt_size
         {
             return index;
         }

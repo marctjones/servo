@@ -268,9 +268,9 @@ impl<'dom> ServoThreadSafeLayoutNode<'dom> {
     //                      workaround for past version of input element where we are
     //                      rendering it as a bare html element.
     pub fn is_single_line_text_input(&self) -> bool {
-        self.type_id() == Some(LayoutNodeType::Element(LayoutElementType::HTMLInputElement)) ||
-            (self.pseudo_element_chain.is_empty() &&
-                self.node.node.is_text_container_of_single_line_input())
+        self.type_id() == Some(LayoutNodeType::Element(LayoutElementType::HTMLInputElement))
+            || (self.pseudo_element_chain.is_empty()
+                && self.node.node.is_text_container_of_single_line_input())
     }
 
     pub fn is_text_input(&self) -> bool {

@@ -418,8 +418,9 @@ impl Servo {
     }
 
     fn send_animating_changed_messages(&self) {
-        let animating = self.compositor.borrow().webxr_running() ||
-            self.webviews
+        let animating = self.compositor.borrow().webxr_running()
+            || self
+                .webviews
                 .borrow()
                 .values()
                 .filter_map(WebView::from_weak_handle)

@@ -650,9 +650,9 @@ impl<T: ClipboardProvider> TextInput<T> {
         if target_line < 0 {
             self.edit_point.line = 0;
             self.edit_point.index = UTF8Bytes::zero();
-            if self.selection_origin.is_some() &&
-                (self.selection_direction == SelectionDirection::None ||
-                    self.selection_direction == SelectionDirection::Forward)
+            if self.selection_origin.is_some()
+                && (self.selection_direction == SelectionDirection::None
+                    || self.selection_direction == SelectionDirection::Forward)
             {
                 self.selection_origin = Some(TextPoint {
                     line: 0,
@@ -663,8 +663,8 @@ impl<T: ClipboardProvider> TextInput<T> {
         } else if target_line as usize >= self.lines.len() {
             self.edit_point.line = self.lines.len() - 1;
             self.edit_point.index = self.current_line_length();
-            if self.selection_origin.is_some() &&
-                (self.selection_direction == SelectionDirection::Backward)
+            if self.selection_origin.is_some()
+                && (self.selection_direction == SelectionDirection::Backward)
             {
                 self.selection_origin = Some(self.edit_point);
             }
@@ -679,11 +679,11 @@ impl<T: ClipboardProvider> TextInput<T> {
         // NOTE: this adjusts to the nearest complete Unicode codepoint, rather than grapheme cluster
         self.edit_point.index = len_of_first_n_chars(&self.lines[self.edit_point.line], col);
         if let Some(origin) = self.selection_origin {
-            if ((self.selection_direction == SelectionDirection::None ||
-                self.selection_direction == SelectionDirection::Forward) &&
-                self.edit_point <= origin) ||
-                (self.selection_direction == SelectionDirection::Backward &&
-                    origin <= self.edit_point)
+            if ((self.selection_direction == SelectionDirection::None
+                || self.selection_direction == SelectionDirection::Forward)
+                && self.edit_point <= origin)
+                || (self.selection_direction == SelectionDirection::Backward
+                    && origin <= self.edit_point)
             {
                 self.selection_origin = Some(self.edit_point);
             }
@@ -1275,8 +1275,8 @@ impl<T: ClipboardProvider> TextInput<T> {
                 } else {
                     acc
                 }
-            }) +
-            text_point.index
+            })
+            + text_point.index
     }
 
     /// Convert a byte offset from the start of the content into a TextPoint.

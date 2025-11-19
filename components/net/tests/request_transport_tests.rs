@@ -73,8 +73,8 @@ mod request_transport_tests {
     #[test]
     fn test_request_builder_default_transport() {
         let url = test_url();
-        let request = RequestBuilder::new(None, url, net_traits::request::Referrer::NoReferrer)
-            .build();
+        let request =
+            RequestBuilder::new(None, url, net_traits::request::Referrer::NoReferrer).build();
 
         assert_eq!(request.transport, Transport::Tcp);
         assert_eq!(request.unix_socket_path, None);
@@ -89,7 +89,10 @@ mod request_transport_tests {
             .build();
 
         assert_eq!(request.transport, Transport::Unix);
-        assert_eq!(request.unix_socket_path, Some("/var/run/app.sock".to_string()));
+        assert_eq!(
+            request.unix_socket_path,
+            Some("/var/run/app.sock".to_string())
+        );
     }
 
     #[test]
@@ -123,7 +126,10 @@ mod request_transport_tests {
             .build();
 
         assert_eq!(request.transport, Transport::Tcp);
-        assert_eq!(request.unix_socket_path, Some("/tmp/ignored.sock".to_string()));
+        assert_eq!(
+            request.unix_socket_path,
+            Some("/tmp/ignored.sock".to_string())
+        );
     }
 
     #[test]
@@ -144,22 +150,31 @@ mod request_transport_tests {
                 .build();
 
             assert_eq!(request.transport, Transport::Unix);
-            assert_eq!(request.unix_socket_path, Some(path.to_string()), "Failed for path: {}", path);
+            assert_eq!(
+                request.unix_socket_path,
+                Some(path.to_string()),
+                "Failed for path: {}",
+                path
+            );
         }
     }
 
     #[test]
     fn test_request_builder_chain_all_options() {
         let url = test_url();
-        let request = RequestBuilder::new(None, url.clone(), net_traits::request::Referrer::NoReferrer)
-            .method(Method::POST)
-            .transport(Some(Transport::Unix))
-            .unix_socket_path(Some("/tmp/chain-test.sock".to_string()))
-            .build();
+        let request =
+            RequestBuilder::new(None, url.clone(), net_traits::request::Referrer::NoReferrer)
+                .method(Method::POST)
+                .transport(Some(Transport::Unix))
+                .unix_socket_path(Some("/tmp/chain-test.sock".to_string()))
+                .build();
 
         assert_eq!(request.method, Method::POST);
         assert_eq!(request.transport, Transport::Unix);
-        assert_eq!(request.unix_socket_path, Some("/tmp/chain-test.sock".to_string()));
+        assert_eq!(
+            request.unix_socket_path,
+            Some("/tmp/chain-test.sock".to_string())
+        );
     }
 
     #[test]

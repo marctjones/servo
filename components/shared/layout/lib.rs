@@ -659,8 +659,8 @@ const SPECIAL_SCROLL_ROOT_ID_MASK: u64 = 0xffff;
 /// Returns a new scroll root ID for a scroll root.
 fn next_special_id() -> u64 {
     // We shift this left by 2 to make room for the fragment type ID.
-    ((NEXT_SPECIAL_SCROLL_ROOT_ID.fetch_add(1, Ordering::SeqCst) + 1) << 2) &
-        SPECIAL_SCROLL_ROOT_ID_MASK
+    ((NEXT_SPECIAL_SCROLL_ROOT_ID.fetch_add(1, Ordering::SeqCst) + 1) << 2)
+        & SPECIAL_SCROLL_ROOT_ID_MASK
 }
 
 pub fn combine_id_with_fragment_type(id: usize, fragment_type: FragmentType) -> u64 {
@@ -723,8 +723,8 @@ impl ImageAnimationState {
         }
         let image = &self.image;
         let time_interval_since_last_update = now - self.frame_start_time;
-        let mut remain_time_interval = time_interval_since_last_update -
-            image
+        let mut remain_time_interval = time_interval_since_last_update
+            - image
                 .frames
                 .get(self.active_frame)
                 .unwrap()

@@ -335,8 +335,8 @@ impl FetchResponseListener for StylesheetContext {
                 // > the URL of the external resource, and the Content-Type metadata of the
                 // > external resource is not a supported style sheet type, the user agent must
                 // > instead assume it to be text/css.
-                document.quirks_mode() == QuirksMode::Quirks &&
-                    document.origin().immutable().clone() == metadata.final_url.origin()
+                document.quirks_mode() == QuirksMode::Quirks
+                    && document.origin().immutable().clone() == metadata.final_url.origin()
             );
 
         self.unminify_css(metadata.final_url.clone());

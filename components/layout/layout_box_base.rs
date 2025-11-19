@@ -55,8 +55,8 @@ impl LayoutBoxBase {
         let mut cache = self.cached_inline_content_size.borrow_mut();
         if let Some(cached_inline_content_size) = cache.as_ref() {
             let (previous_cb_block_size, result) = **cached_inline_content_size;
-            if !result.depends_on_block_constraints ||
-                previous_cb_block_size == constraint_space.block_size
+            if !result.depends_on_block_constraints
+                || previous_cb_block_size == constraint_space.block_size
             {
                 return result;
             }

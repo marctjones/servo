@@ -325,8 +325,8 @@ impl Handler {
         // https://github.com/servo/servo/issues/37579#issuecomment-2990762713
         let input_cancel_list = &mut session.input_cancel_list;
         if let Some(pos) = input_cancel_list.iter().rposition(|(id, item)| {
-            id == source_id &&
-                matches!(item,
+            id == source_id
+                && matches!(item,
                         ActionItem::Key(KeyActionItem::Key(KeyAction::Up(KeyUpAction { value })))
                     if *value == action.value )
         }) {
@@ -392,8 +392,8 @@ impl Handler {
         // https://github.com/servo/servo/issues/37579#issuecomment-2990762713
         let input_cancel_list = &mut self.session_mut().unwrap().input_cancel_list;
         if let Some(pos) = input_cancel_list.iter().position(|(id, item)| {
-            id == source_id &&
-                matches!(item, ActionItem::Pointer(PointerActionItem::Pointer(PointerAction::Up(
+            id == source_id
+                && matches!(item, ActionItem::Pointer(PointerActionItem::Pointer(PointerAction::Up(
                     PointerUpAction { button, .. },
                 ))) if *button == action.button )
         }) {

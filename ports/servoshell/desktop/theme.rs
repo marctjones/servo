@@ -57,12 +57,12 @@ pub struct ColorScheme {
 /// Spacing configuration following 8px grid system
 #[derive(Clone, Debug)]
 pub struct SpacingConfig {
-    pub xs: f32,      // 4px
-    pub sm: f32,      // 8px
-    pub md: f32,      // 12px
-    pub lg: f32,      // 16px
-    pub xl: f32,      // 24px
-    pub xxl: f32,     // 32px
+    pub xs: f32,  // 4px
+    pub sm: f32,  // 8px
+    pub md: f32,  // 12px
+    pub lg: f32,  // 16px
+    pub xl: f32,  // 24px
+    pub xxl: f32, // 32px
 
     pub toolbar_padding: f32,
     pub tab_padding: f32,
@@ -124,12 +124,12 @@ impl ServoTheme {
         visuals.selection.stroke = Stroke::new(1.0, self.colors.accent);
 
         // Apply rounding
-        visuals.widgets.noninteractive.rounding = Rounding::same(self.rounding.button);
-        visuals.widgets.inactive.rounding = Rounding::same(self.rounding.button);
-        visuals.widgets.hovered.rounding = Rounding::same(self.rounding.button);
-        visuals.widgets.active.rounding = Rounding::same(self.rounding.button);
+        let button_rounding = self.rounding.button as u8;
+        visuals.widgets.noninteractive.corner_radius = Rounding::same(button_rounding);
+        visuals.widgets.inactive.corner_radius = Rounding::same(button_rounding);
+        visuals.widgets.hovered.corner_radius = Rounding::same(button_rounding);
+        visuals.widgets.active.corner_radius = Rounding::same(button_rounding);
 
-        visuals.window_rounding = Rounding::same(self.rounding.window);
         visuals.panel_fill = self.colors.surface;
 
         ctx.set_visuals(visuals);
@@ -138,7 +138,7 @@ impl ServoTheme {
         ctx.style_mut(|style| {
             style.spacing.item_spacing = egui::vec2(self.spacing.sm, self.spacing.sm);
             style.spacing.button_padding = egui::vec2(self.spacing.button_padding, self.spacing.xs);
-            style.spacing.window_margin = egui::Margin::same(self.spacing.md);
+            style.spacing.window_margin = egui::Margin::same(self.spacing.md as i8);
         });
     }
 }
@@ -148,7 +148,7 @@ impl ColorScheme {
     pub fn light() -> Self {
         Self {
             // Base colors
-            primary: Color32::from_rgb(0, 120, 212),      // Microsoft blue
+            primary: Color32::from_rgb(0, 120, 212), // Microsoft blue
             secondary: Color32::from_rgb(118, 118, 118),
             accent: Color32::from_rgb(0, 120, 212),
             background: Color32::from_rgb(243, 243, 243),
@@ -162,9 +162,9 @@ impl ColorScheme {
             info: Color32::from_rgb(0, 120, 212),
 
             // Transport colors
-            transport_tcp: Color32::from_rgb(0, 120, 212),    // Blue for TCP
-            transport_unix: Color32::from_rgb(16, 124, 16),   // Green for UDS (local/secure)
-            transport_quic: Color32::from_rgb(136, 23, 152),  // Purple for QUIC
+            transport_tcp: Color32::from_rgb(0, 120, 212), // Blue for TCP
+            transport_unix: Color32::from_rgb(16, 124, 16), // Green for UDS (local/secure)
+            transport_quic: Color32::from_rgb(136, 23, 152), // Purple for QUIC
 
             // Text colors
             text_primary: Color32::from_rgb(0, 0, 0),
@@ -199,9 +199,9 @@ impl ColorScheme {
             info: Color32::from_rgb(96, 181, 255),
 
             // Transport colors
-            transport_tcp: Color32::from_rgb(96, 181, 255),    // Lighter blue for dark mode
-            transport_unix: Color32::from_rgb(108, 203, 95),   // Lighter green for dark mode
-            transport_quic: Color32::from_rgb(186, 104, 200),  // Lighter purple for dark mode
+            transport_tcp: Color32::from_rgb(96, 181, 255), // Lighter blue for dark mode
+            transport_unix: Color32::from_rgb(108, 203, 95), // Lighter green for dark mode
+            transport_quic: Color32::from_rgb(186, 104, 200), // Lighter purple for dark mode
 
             // Text colors
             text_primary: Color32::from_rgb(255, 255, 255),

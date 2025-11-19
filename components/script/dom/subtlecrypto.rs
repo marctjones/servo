@@ -1068,8 +1068,8 @@ impl SubtleCryptoMethods<crate::DomTypeHolder> for SubtleCrypto {
             // If format is equal to the string "jwk":
             KeyFormat::Jwk => {
                 match key_data {
-                    ArrayBufferViewOrArrayBufferOrJsonWebKey::ArrayBufferView(_) |
-                    ArrayBufferViewOrArrayBufferOrJsonWebKey::ArrayBuffer(_) => {
+                    ArrayBufferViewOrArrayBufferOrJsonWebKey::ArrayBufferView(_)
+                    | ArrayBufferViewOrArrayBufferOrJsonWebKey::ArrayBuffer(_) => {
                         // Step 2.1. If the keyData parameter passed to the importKey() method is
                         // not a JsonWebKey dictionary, throw a TypeError.
                         promise.reject_error(
@@ -2238,8 +2238,8 @@ impl JsonWebKeyExt for JsonWebKey {
             if key_ops
                 .iter()
                 .collect::<std::collections::HashSet<_>>()
-                .len() <
-                key_ops.len()
+                .len()
+                < key_ops.len()
             {
                 return Err(Error::Data);
             }

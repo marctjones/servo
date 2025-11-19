@@ -4,10 +4,10 @@
 
 //! Modern tab bar component with enhanced visual design
 
-use egui::{Button, Color32, Frame, Label, RichText, Rounding, Stroke, Ui};
-use servo::base::id::WebViewId;
-use servo::WebView;
 use crate::desktop::theme::ServoTheme;
+use egui::{Button, Color32, Frame, RichText, Stroke, Ui};
+use servo::WebView;
+use servo::base::id::WebViewId;
 
 /// Events that can be triggered by tab interactions
 #[derive(Debug, Clone)]
@@ -60,7 +60,7 @@ impl TabBar {
         // Create tab frame with rounded corners
         let mut tab_frame = Frame::none()
             .corner_radius(self.theme.rounding.tab)
-            .inner_margin(egui::Margin::symmetric(8.0, 6.0))
+            .inner_margin(egui::Margin::symmetric(8, 6))
             .begin(ui);
 
         {
@@ -87,11 +87,11 @@ impl TabBar {
 
                 // Favicon
                 if let Some(favicon) = favicon_texture {
-                    tab_frame.content_ui.add(
+                    ui.add(
                         egui::Image::from_texture(favicon)
                             .fit_to_exact_size(egui::vec2(16.0, 16.0))
                             .bg_fill(Color32::TRANSPARENT)
-                            .rounding(2.0),
+                            .corner_radius(2.0),
                     );
                 }
 
@@ -104,37 +104,40 @@ impl TabBar {
                     label.clone()
                 };
 
-                let tab_button = tab_frame.content_ui.add(
-                    Button::new(
-                        RichText::new(&truncated_label)
-                            .size(12.0)
-                            .color(if selected {
+                let tab_button = ui
+                    .add(
+                        Button::new(RichText::new(&truncated_label).size(12.0).color(
+                            if selected {
                                 self.theme.colors.text_primary
                             } else {
                                 self.theme.colors.text_secondary
-                            })
+                            },
+                        ))
+                        .frame(false)
+                        .selected(selected),
                     )
-                    .frame(false)
-                    .selected(selected)
-                ).on_hover_ui(|ui| {
-                    ui.label(&label);
-                });
+                    .on_hover_ui(|ui| {
+                        ui.label(&label);
+                    });
 
                 // Close button with hover effect
-                let close_button = tab_frame.content_ui.add(
+                let close_button = ui.add(
                     Button::new(
                         RichText::new("✕")
                             .size(11.0)
-                            .color(self.theme.colors.text_secondary)
+                            .color(self.theme.colors.text_secondary),
                     )
                     .fill(Color32::TRANSPARENT)
                     .frame(false)
-                    .rounding(2.0)
-                    .min_size(egui::vec2(16.0, 16.0))
+                    .corner_radius(2.0)
+                    .min_size(egui::vec2(16.0, 16.0)),
                 );
 
                 // Handle interactions
-                if close_button.clicked() || close_button.middle_clicked() || tab_button.middle_clicked() {
+                if close_button.clicked()
+                    || close_button.middle_clicked()
+                    || tab_button.middle_clicked()
+                {
                     self.events.push(TabEvent::Close(webview_id));
                 } else if !selected && tab_button.clicked() {
                     self.events.push(TabEvent::Select(webview_id));
@@ -157,9 +160,9 @@ impl TabBar {
         // Add subtle shadow for active tab
         if selected {
             tab_frame.frame.shadow = egui::Shadow {
-                offset: egui::vec2(0.0, 1.0),
-                blur: 4.0,
-                spread: 0.0,
+                offset: [0, 1],
+                blur: 4,
+                spread: 0,
                 color: Color32::from_black_alpha(20),
             };
         }
@@ -172,7 +175,10 @@ impl TabBar {
         &mut self,
         ui: &mut Ui,
         webviews: Vec<(WebViewId, WebView)>,
-        favicon_textures: &std::collections::HashMap<WebViewId, (egui::TextureHandle, egui::load::SizedTexture)>,
+        favicon_textures: &std::collections::HashMap<
+            WebViewId,
+            (egui::TextureHandle, egui::load::SizedTexture),
+        >,
     ) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = self.theme.spacing.xs;
@@ -180,23 +186,24 @@ impl TabBar {
 
             // Render each tab
             for (id, webview) in webviews {
-                let favicon = favicon_textures
-                    .get(&id)
-                    .map(|(_, favicon)| *favicon);
+                let favicon = favicon_textures.get(&id).map(|(_, favicon)| *favicon);
                 self.render_tab(ui, webview, favicon);
             }
 
             // New tab button
-            if ui.add(
-                Button::new(
-                    RichText::new("+")
-                        .size(14.0)
-                        .color(self.theme.colors.text_secondary)
+            if ui
+                .add(
+                    Button::new(
+                        RichText::new("+")
+                            .size(14.0)
+                            .color(self.theme.colors.text_secondary),
+                    )
+                    .frame(false)
+                    .min_size(egui::vec2(32.0, 26.0))
+                    .corner_radius(self.theme.rounding.button),
                 )
-                .frame(false)
-                .min_size(egui::vec2(32.0, 26.0))
-                .rounding(self.theme.rounding.button)
-            ).clicked() {
+                .clicked()
+            {
                 self.events.push(TabEvent::New);
             }
         });

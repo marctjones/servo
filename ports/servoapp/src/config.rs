@@ -243,18 +243,14 @@ impl AppConfig {
 
     /// Get the window title
     pub fn window_title(&self) -> &str {
-        self.window
-            .title
-            .as_deref()
-            .unwrap_or(&self.app.name)
+        self.window.title.as_deref().unwrap_or(&self.app.name)
     }
 
     /// Get the UDS URL for connecting to the backend
     pub fn backend_url(&self) -> String {
         format!(
             "http::unix//{}{}",
-            self.backend.socket_path,
-            self.ui.entry_point
+            self.backend.socket_path, self.ui.entry_point
         )
     }
 }
@@ -262,8 +258,8 @@ impl AppConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tempfile::NamedTempFile;
     use std::io::Write;
+    use tempfile::NamedTempFile;
 
     #[test]
     fn test_parse_minimal_config() {
@@ -422,14 +418,18 @@ mod tests {
     #[test]
     fn test_from_file() {
         let mut file = NamedTempFile::new().unwrap();
-        writeln!(file, r#"
+        writeln!(
+            file,
+            r#"
             [app]
             name = "File Test"
 
             [backend]
             command = "python app.py"
             socket_path = "/tmp/test.sock"
-        "#).unwrap();
+        "#
+        )
+        .unwrap();
 
         let config = AppConfig::from_file(file.path()).unwrap();
         assert_eq!(config.app.name, "File Test");
@@ -518,7 +518,10 @@ mod tests {
         "#;
 
         let config: AppConfig = toml::from_str(toml).unwrap();
-        assert_eq!(config.backend_url(), "http::unix///var/run/myapp.sock/api/v1/dashboard");
+        assert_eq!(
+            config.backend_url(),
+            "http::unix///var/run/myapp.sock/api/v1/dashboard"
+        );
     }
 
     #[test]

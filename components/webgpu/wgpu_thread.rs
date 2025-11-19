@@ -382,8 +382,8 @@ impl WGPU {
                         if let Some(sender) = sender {
                             let res = match error {
                                 // if device is lost we must return pipeline and not raise any error
-                                Some(CreateComputePipelineError::Device(DeviceError::Lost)) |
-                                None => Ok(Pipeline {
+                                Some(CreateComputePipelineError::Device(DeviceError::Lost))
+                                | None => Ok(Pipeline {
                                     id: compute_pipeline_id,
                                     label: descriptor.label.unwrap_or_default().to_string(),
                                 }),
@@ -439,8 +439,8 @@ impl WGPU {
                         if let Some(sender) = sender {
                             let res = match error {
                                 // if device is lost we must return pipeline and not raise any error
-                                Some(CreateRenderPipelineError::Device(DeviceError::Lost)) |
-                                None => Ok(Pipeline {
+                                Some(CreateRenderPipelineError::Device(DeviceError::Lost))
+                                | None => Ok(Pipeline {
                                     id: render_pipeline_id,
                                     label: descriptor.label.unwrap_or_default().to_string(),
                                 }),

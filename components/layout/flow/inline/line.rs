@@ -378,8 +378,8 @@ impl LineItemLayout<'_, '_> {
             .contains(LineLayoutInlineContainerFlags::HAD_INLINE_END_PBM);
 
         let containing_block_writing_mode = self.layout.containing_block.style.writing_mode;
-        if containing_block_writing_mode.is_bidi_ltr() !=
-            inline_box.base.style.writing_mode.is_bidi_ltr()
+        if containing_block_writing_mode.is_bidi_ltr()
+            != inline_box.base.style.writing_mode.is_bidi_ltr()
         {
             std::mem::swap(&mut had_start, &mut had_end)
         }
@@ -408,10 +408,10 @@ impl LineItemLayout<'_, '_> {
         // TODO: Once we implement `box-decoration-break: clone`, it may happen that `had_start` is
         // true even if this isn't the first fragment.
         let pbm_sums = padding + border + margin;
-        if inner_state.fragments.is_empty() &&
-            !had_start &&
-            pbm_sums.inline_end.is_zero() &&
-            margin.inline_end.is_zero()
+        if inner_state.fragments.is_empty()
+            && !had_start
+            && pbm_sums.inline_end.is_zero()
+            && margin.inline_end.is_zero()
         {
             return;
         }
@@ -540,8 +540,8 @@ impl LineItemLayout<'_, '_> {
                 self.line_metrics.block_size - line_height + half_leading
             },
             _ => {
-                self.line_metrics.baseline_block_offset + inline_box_state.base.baseline_offset -
-                    space_above_baseline
+                self.line_metrics.baseline_block_offset + inline_box_state.base.baseline_offset
+                    - space_above_baseline
             },
         }
     }
@@ -572,9 +572,9 @@ impl LineItemLayout<'_, '_> {
         // fallback fonts that use baseline relative alignment, it might be different.
         let start_corner = LogicalVec2 {
             inline: self.current_state.inline_advance,
-            block: self.current_state.baseline_offset -
-                text_item.font_metrics.ascent -
-                self.current_state.parent_offset.block,
+            block: self.current_state.baseline_offset
+                - text_item.font_metrics.ascent
+                - self.current_state.parent_offset.block,
         };
         let content_rect = LogicalRect {
             start_corner,
@@ -614,10 +614,10 @@ impl LineItemLayout<'_, '_> {
                 .to_logical(ifc_writing_mode);
 
             let mut atomic_offset = LogicalVec2 {
-                inline: self.current_state.inline_advance +
-                    padding_border_margin_sides.inline_start,
-                block: block_start - self.current_state.parent_offset.block +
-                    padding_border_margin_sides.block_start,
+                inline: self.current_state.inline_advance
+                    + padding_border_margin_sides.inline_start,
+                block: block_start - self.current_state.parent_offset.block
+                    + padding_border_margin_sides.block_start,
             };
 
             if atomic_fragment.style.get_box().position == Position::Relative {

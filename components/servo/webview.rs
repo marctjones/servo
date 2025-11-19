@@ -20,6 +20,7 @@ use embedder_traits::{
 };
 use euclid::{Point2D, Scale, Size2D};
 use image::RgbaImage;
+use net_traits::transport::Transport;
 use servo_geometry::DeviceIndependentPixel;
 use servo_url::ServoUrl;
 use style_traits::CSSPixel;
@@ -174,6 +175,8 @@ impl WebView {
                     url.into(),
                     webview.id(),
                     viewport_details,
+                    builder.transport,
+                    builder.unix_socket_path,
                 ));
         }
 
@@ -424,11 +427,23 @@ impl WebView {
     }
 
     pub fn load(&self, url: Url) {
+        self.load_with_transport(url, Transport::Tcp, None)
+    }
+
+    /// Load a URL with specific transport layer settings
+    pub fn load_with_transport(
+        &self,
+        url: Url,
+        transport: Transport,
+        unix_socket_path: Option<String>,
+    ) {
         self.inner()
             .constellation_proxy
             .send(EmbedderToConstellationMessage::LoadUrl(
                 self.id(),
                 url.into(),
+                transport,
+                unix_socket_path,
             ))
     }
 
@@ -769,6 +784,8 @@ pub struct WebViewBuilder<'servo> {
     delegate: Rc<dyn WebViewDelegate>,
     auxiliary: bool,
     url: Option<Url>,
+    transport: Transport,
+    unix_socket_path: Option<String>,
     size: Option<PhysicalSize<u32>>,
     hidpi_scale_factor: Scale<f32, DeviceIndependentPixel, DevicePixel>,
 }
@@ -779,6 +796,8 @@ impl<'servo> WebViewBuilder<'servo> {
             servo,
             auxiliary: false,
             url: None,
+            transport: Transport::Tcp,
+            unix_socket_path: None,
             size: None,
             hidpi_scale_factor: Scale::new(1.0),
             delegate: Rc::new(DefaultWebViewDelegate),
@@ -798,6 +817,12 @@ impl<'servo> WebViewBuilder<'servo> {
 
     pub fn url(mut self, url: Url) -> Self {
         self.url = Some(url);
+        self
+    }
+
+    pub fn transport(mut self, transport: Transport, unix_socket_path: Option<String>) -> Self {
+        self.transport = transport;
+        self.unix_socket_path = unix_socket_path;
         self
     }
 

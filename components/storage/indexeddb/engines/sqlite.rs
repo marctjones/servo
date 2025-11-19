@@ -571,8 +571,8 @@ impl KvsEngine for SqliteEngine {
             .optional()
             .unwrap()
             // TODO: Wrong (change trait definition for this function)
-            .unwrap_or_default() !=
-            0
+            .unwrap_or_default()
+            != 0
     }
 
     fn key_path(&self, store_name: &str) -> Option<KeyPath> {

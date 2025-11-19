@@ -15,10 +15,9 @@ mod hsts;
 mod http_cache;
 mod http_loader;
 mod image_cache;
+mod request_transport_tests;
 mod resource_thread;
 mod subresource_integrity;
-mod unix_socket_tests;
-mod request_transport_tests;
 use core::convert::Infallible;
 use std::collections::HashMap;
 use std::fs::File;
@@ -41,7 +40,9 @@ use hyper::service::service_fn;
 use hyper::{Request as HyperRequest, Response as HyperResponse};
 use hyper_util::rt::tokio::TokioIo;
 use net::async_runtime::{init_async_runtime, spawn_blocking_task, spawn_task};
-use net::connector::{CACertificates, create_http_client, create_tls_config, create_unix_http_client};
+use net::connector::{
+    CACertificates, create_http_client, create_tls_config, create_unix_http_client,
+};
 use net::fetch::cors_cache::CorsCache;
 use net::fetch::methods::{self, FetchContext};
 use net::filemanager_thread::FileManager;
@@ -156,13 +157,11 @@ fn create_http_state(fc: Option<EmbedderProxy>) -> HttpState {
         history_states: RwLock::new(FxHashMap::default()),
         http_cache: RwLock::new(net::http_cache::HttpCache::default()),
         http_cache_state: Mutex::new(HashMap::new()),
-        client: create_http_client(
-            create_tls_config(
-                net::connector::CACertificates::Default,
-                false, /* ignore_certificate_errors */
-                override_manager.clone(),
-            ),
-        ),
+        client: create_http_client(create_tls_config(
+            net::connector::CACertificates::Default,
+            false, /* ignore_certificate_errors */
+            override_manager.clone(),
+        )),
         unix_client,
         override_manager,
         embedder_proxy: Mutex::new(fc.unwrap_or_else(|| create_embedder_proxy())),

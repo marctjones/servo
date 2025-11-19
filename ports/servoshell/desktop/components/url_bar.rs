@@ -4,11 +4,11 @@
 
 //! Enhanced URL bar with transport-aware display for extended URL specification
 
-use egui::{Button, Color32, Key, Label, Modifiers, RichText, Rounding, Stroke, TextEdit, Ui, Widget};
+use crate::desktop::theme::{ServoTheme, Typography};
 use egui::text::{CCursor, CCursorRange};
 use egui::text_edit::TextEditState;
+use egui::{Button, Color32, Key, Label, Modifiers, RichText, Rounding, TextEdit, Ui};
 use servo::LoadStatus;
-use crate::desktop::theme::{ServoTheme, Typography};
 
 /// Transport type for URLs
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,17 +22,17 @@ pub enum Transport {
 /// Security state for connections
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SecurityState {
-    Secure,     // HTTPS or UDS
-    Insecure,   // HTTP
+    Secure,   // HTTPS or UDS
+    Insecure, // HTTP
     Unknown,
 }
 
 /// Display mode for URLs
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UrlDisplayMode {
-    Full,           // Show complete URL with transport
-    Smart,          // Hide redundant information
-    Compact,        // Show only domain
+    Full,    // Show complete URL with transport
+    Smart,   // Hide redundant information
+    Compact, // Show only domain
 }
 
 /// Transport badge component
@@ -54,19 +54,12 @@ impl TransportBadge {
             Transport::Unknown => return, // Don't show badge for unknown
         };
 
-        let badge = Label::new(
-            RichText::new(text)
-                .size(9.0)
-                .color(Color32::WHITE)
-        );
+        let badge = Label::new(RichText::new(text).size(9.0).color(Color32::WHITE));
 
         ui.visuals_mut().widgets.noninteractive.bg_fill = color;
-        ui.visuals_mut().widgets.noninteractive.rounding = Rounding::same(3.0);
+        ui.visuals_mut().widgets.noninteractive.corner_radius = Rounding::same(3);
 
-        ui.add_sized(
-            egui::vec2(28.0, 16.0),
-            badge
-        );
+        ui.add_sized(egui::vec2(28.0, 16.0), badge);
     }
 }
 
@@ -100,7 +93,7 @@ impl UrlBar {
         if url.starts_with("https://") {
             SecurityState::Secure
         } else if url.contains("::unix") {
-            SecurityState::Secure  // UDS is secure via filesystem permissions
+            SecurityState::Secure // UDS is secure via filesystem permissions
         } else if url.starts_with("http://") {
             SecurityState::Insecure
         } else {
@@ -166,8 +159,8 @@ impl UrlBar {
                 if cfg!(target_os = "macos") {
                     i.clone().consume_key(Modifiers::COMMAND, Key::L)
                 } else {
-                    i.clone().consume_key(Modifiers::COMMAND, Key::L) ||
-                        i.clone().consume_key(Modifiers::ALT, Key::D)
+                    i.clone().consume_key(Modifiers::COMMAND, Key::L)
+                        || i.clone().consume_key(Modifiers::ALT, Key::D)
                 }
             }) {
                 location_field.request_focus();
@@ -192,26 +185,33 @@ impl UrlBar {
             // Reload/Stop button
             match load_status {
                 LoadStatus::Started | LoadStatus::HeadParsed => {
-                    if ui.add(
-                        Button::new("⏹")
-                            .min_size(egui::vec2(24.0, 24.0))
-                            .rounding(self.theme.rounding.button)
-                    ).clicked() {
+                    if ui
+                        .add(
+                            Button::new("⏹")
+                                .min_size(egui::vec2(24.0, 24.0))
+                                .corner_radius(self.theme.rounding.button),
+                        )
+                        .clicked()
+                    {
                         // TODO: Implement stop functionality
                     }
                 },
                 LoadStatus::Complete => {
-                    if ui.add(
-                        Button::new("↻")
-                            .min_size(egui::vec2(24.0, 24.0))
-                            .rounding(self.theme.rounding.button)
-                    ).clicked() {
+                    if ui
+                        .add(
+                            Button::new("↻")
+                                .min_size(egui::vec2(24.0, 24.0))
+                                .corner_radius(self.theme.rounding.button),
+                        )
+                        .clicked()
+                    {
                         *on_reload = true;
                     }
                 },
             }
 
             location_field
-        }).inner
+        })
+        .inner
     }
 }

@@ -354,9 +354,9 @@ impl SimpleDialog {
 
     pub fn id(&self) -> EmbedderControlId {
         match self {
-            SimpleDialog::Alert { id, .. } |
-            SimpleDialog::Confirm { id, .. } |
-            SimpleDialog::Prompt { id, .. } => *id,
+            SimpleDialog::Alert { id, .. }
+            | SimpleDialog::Confirm { id, .. }
+            | SimpleDialog::Prompt { id, .. } => *id,
         }
     }
 }

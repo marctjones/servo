@@ -78,8 +78,8 @@ impl PerformanceEntryList {
             .entries
             .iter()
             .filter(|e| {
-                name.as_ref().is_none_or(|name_| *e.name() == *name_) &&
-                    entry_type
+                name.as_ref().is_none_or(|name_| *e.name() == *name_)
+                    && entry_type
                         .as_ref()
                         .is_none_or(|type_| *e.entry_type() == *type_)
             })
@@ -363,8 +363,8 @@ impl Performance {
     }
 
     fn can_add_resource_timing_entry(&self) -> bool {
-        self.resource_timing_buffer_current_size.get() <=
-            self.resource_timing_buffer_size_limit.get()
+        self.resource_timing_buffer_current_size.get()
+            <= self.resource_timing_buffer_size_limit.get()
     }
     fn copy_secondary_resource_timing_buffer(&self, can_gc: CanGc) {
         while self.can_add_resource_timing_entry() {

@@ -26,6 +26,7 @@ use embedder_traits::{
 pub use from_script_message::*;
 use ipc_channel::ipc::IpcSender;
 use malloc_size_of_derive::MallocSizeOf;
+use net_traits::transport::Transport;
 use profile_traits::mem::MemoryReportResult;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
@@ -45,7 +46,7 @@ pub enum EmbedderToConstellationMessage {
     /// Whether to allow script to navigate.
     AllowNavigationResponse(PipelineId, bool),
     /// Request to load a page.
-    LoadUrl(WebViewId, ServoUrl),
+    LoadUrl(WebViewId, ServoUrl, Transport, Option<String>),
     /// Clear the network cache.
     ClearCache,
     /// Request to traverse the joint session history of the provided browsing context.
@@ -68,7 +69,13 @@ pub enum EmbedderToConstellationMessage {
     /// A log entry, with the top-level browsing context id and thread name
     LogEntry(Option<WebViewId>, Option<String>, LogEntry),
     /// Create a new top level browsing context.
-    NewWebView(ServoUrl, WebViewId, ViewportDetails),
+    NewWebView(
+        ServoUrl,
+        WebViewId,
+        ViewportDetails,
+        Transport,
+        Option<String>,
+    ),
     /// Close a top level browsing context.
     CloseWebView(WebViewId),
     /// Panic a top level browsing context.

@@ -81,9 +81,9 @@ impl Location {
         // The active document of the source browsing context used for
         // navigation determines the request's referrer and referrer policy.
         let source_window = match navigation_type {
-            NavigationType::ReloadByScript |
-            NavigationType::ReloadByConstellation |
-            NavigationType::DeclarativeRefresh => {
+            NavigationType::ReloadByScript
+            | NavigationType::ReloadByConstellation
+            | NavigationType::DeclarativeRefresh => {
                 // > Navigate the browsing context [...] the source browsing context
                 // > set to the browsing context being navigated.
                 DomRoot::from_ref(&*self.window)
@@ -471,9 +471,9 @@ impl LocationMethods<crate::DomTypeHolder> for Location {
             |mut copy_url| {
                 // Step 4: If copyURL cannot have a username/password/port, then return.
                 // https://url.spec.whatwg.org/#cannot-have-a-username-password-port
-                if copy_url.host().is_none() ||
-                    copy_url.cannot_be_a_base() ||
-                    copy_url.scheme() == "file"
+                if copy_url.host().is_none()
+                    || copy_url.cannot_be_a_base()
+                    || copy_url.scheme() == "file"
                 {
                     return Ok(None);
                 }
@@ -513,8 +513,8 @@ impl LocationMethods<crate::DomTypeHolder> for Location {
                 }
 
                 // Step 6: If copyURL's scheme is not an HTTP(S) scheme, then terminate these steps.
-                if !copy_url.scheme().eq_ignore_ascii_case("http") &&
-                    !copy_url.scheme().eq_ignore_ascii_case("https")
+                if !copy_url.scheme().eq_ignore_ascii_case("http")
+                    && !copy_url.scheme().eq_ignore_ascii_case("https")
                 {
                     return Ok(None);
                 }

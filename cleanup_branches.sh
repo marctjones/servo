@@ -18,6 +18,22 @@
 
 set -e
 
+# Parse arguments
+YES_MODE=false
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        -y|--yes)
+            YES_MODE=true
+            shift
+            ;;
+        *)
+            echo "Unknown option: $1"
+            echo "Usage: $0 [-y|--yes]"
+            exit 1
+            ;;
+    esac
+done
+
 # Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -80,19 +96,38 @@ echo -e "  - CODEOWNERS"
 echo -e "  - Other .github configurations"
 echo
 
-read -p "Remove all GitHub automations? (y/N) " -n 1 -r
-echo
+if [ "$YES_MODE" = true ]; then
+    REPLY="y"
+else
+    read -p "Remove all GitHub automations? (y/N) " -n 1 -r
+    echo
+fi
 
 if [[ $REPLY =~ ^[Yy]$ ]]; then
     echo -e "${BLUE}Removing .github directory...${NC}"
 
-    # Make sure we're on the feature branch to make changes
-    git checkout $FEATURE_BRANCH 2>/dev/null || git checkout -b $FEATURE_BRANCH origin/$FEATURE_BRANCH
-    git pull origin $FEATURE_BRANCH
+    # Check if feature branch exists, otherwise work on main
+    if git show-ref --verify --quiet refs/remotes/origin/$FEATURE_BRANCH; then
+        git checkout $FEATURE_BRANCH 2>/dev/null || git checkout -b $FEATURE_BRANCH origin/$FEATURE_BRANCH
+        git pull origin $FEATURE_BRANCH
+        WORKING_BRANCH=$FEATURE_BRANCH
+    else
+        echo -e "${YELLOW}Feature branch not found, working on $MAIN_BRANCH${NC}"
+        git checkout $MAIN_BRANCH
+        git pull origin $MAIN_BRANCH
+        WORKING_BRANCH=$MAIN_BRANCH
+    fi
 
+    # Check if .github directory exists BEFORE removing
     if [ -d ".github" ]; then
         # Remove the entire .github directory
         git rm -rf .github
+
+        # Run cargo fmt if available to satisfy pre-commit hooks
+        if command -v cargo &> /dev/null; then
+            echo -e "${BLUE}Running cargo fmt...${NC}"
+            cargo fmt --all 2>/dev/null || true
+        fi
 
         git commit -m "Remove all GitHub Actions and automations
 
@@ -105,7 +140,7 @@ Removed:
 
 This stops automatic code changes and dependency PRs."
 
-        git push origin $FEATURE_BRANCH
+        git push origin $WORKING_BRANCH
 
         echo -e "${GREEN}✓ GitHub automations removed${NC}"
     else
@@ -126,8 +161,12 @@ echo -e "${BLUE}  Step 2: Disable Branch Protections${NC}"
 echo -e "${BLUE}================================================${NC}"
 echo
 
-read -p "Disable branch protections on main? (y/N) " -n 1 -r
-echo
+if [ "$YES_MODE" = true ]; then
+    REPLY="y"
+else
+    read -p "Disable branch protections on main? (y/N) " -n 1 -r
+    echo
+fi
 
 if [[ $REPLY =~ ^[Yy]$ ]]; then
     echo -e "${BLUE}Checking branch protections...${NC}"
@@ -146,19 +185,25 @@ if [[ $REPLY =~ ^[Yy]$ ]]; then
     # Also try to disable required status checks and other rules
     echo -e "${BLUE}Checking for rulesets...${NC}"
 
-    RULESETS=$(gh api "/repos/$REPO/rulesets" --jq '.[].id' 2>/dev/null || echo "")
-
-    if [ -n "$RULESETS" ]; then
-        for ruleset_id in $RULESETS; do
-            echo -n "  Deleting ruleset $ruleset_id... "
-            if gh api --method DELETE "/repos/$REPO/rulesets/$ruleset_id" 2>/dev/null; then
-                echo -e "${GREEN}done${NC}"
-            else
-                echo -e "${YELLOW}failed${NC}"
-            fi
-        done
+    # Get rulesets, checking if the API call succeeded
+    RULESETS_RESPONSE=$(gh api "/repos/$REPO/rulesets" 2>&1)
+    if echo "$RULESETS_RESPONSE" | grep -q '"message"'; then
+        # API returned an error
+        echo -e "${YELLOW}Unable to fetch rulesets (may require GitHub Pro)${NC}"
     else
-        echo -e "${YELLOW}No rulesets found${NC}"
+        RULESETS=$(echo "$RULESETS_RESPONSE" | jq -r '.[].id' 2>/dev/null || echo "")
+        if [ -n "$RULESETS" ]; then
+            for ruleset_id in $RULESETS; do
+                echo -n "  Deleting ruleset $ruleset_id... "
+                if gh api --method DELETE "/repos/$REPO/rulesets/$ruleset_id" 2>/dev/null; then
+                    echo -e "${GREEN}done${NC}"
+                else
+                    echo -e "${YELLOW}failed${NC}"
+                fi
+            done
+        else
+            echo -e "${YELLOW}No rulesets found${NC}"
+        fi
     fi
 else
     echo -e "${YELLOW}Skipping branch protection removal${NC}"
@@ -179,7 +224,13 @@ echo
 git checkout $MAIN_BRANCH
 git pull origin $MAIN_BRANCH
 
-UNMERGED=$(git log origin/$MAIN_BRANCH..origin/$FEATURE_BRANCH --oneline 2>/dev/null || echo "")
+# Check if feature branch exists
+if ! git show-ref --verify --quiet refs/remotes/origin/$FEATURE_BRANCH; then
+    echo -e "${YELLOW}Feature branch $FEATURE_BRANCH not found (already merged/deleted)${NC}"
+    UNMERGED=""
+else
+    UNMERGED=$(git log origin/$MAIN_BRANCH..origin/$FEATURE_BRANCH --oneline 2>/dev/null || echo "")
+fi
 
 if [ -n "$UNMERGED" ]; then
     echo -e "${YELLOW}Unmerged commits found:${NC}"
@@ -227,7 +278,11 @@ EOF
 
     echo
     echo -e "${YELLOW}Merge the PR before continuing with cleanup.${NC}"
-    read -p "Press Enter after PR is merged (or Ctrl+C to exit)..."
+    if [ "$YES_MODE" = true ]; then
+        echo -e "${YELLOW}Running in --yes mode, skipping PR merge wait${NC}"
+    else
+        read -p "Press Enter after PR is merged (or Ctrl+C to exit)..."
+    fi
 
     # Refresh
     git fetch --all --prune
@@ -263,8 +318,12 @@ if [ -z "$BRANCHES_TO_DELETE" ]; then
 else
     echo
     echo -e "${YELLOW}This will delete ALL branches listed above.${NC}"
-    read -p "Continue? (y/N) " -n 1 -r
-    echo
+    if [ "$YES_MODE" = true ]; then
+        REPLY="y"
+    else
+        read -p "Continue? (y/N) " -n 1 -r
+        echo
+    fi
 
     if [[ $REPLY =~ ^[Yy]$ ]]; then
         echo

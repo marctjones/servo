@@ -659,12 +659,12 @@ impl NetworkEventActor {
 
     pub fn is_text_mime(mime: &str) -> bool {
         let lower = mime.to_ascii_lowercase();
-        lower.starts_with("text/") ||
-            lower.contains("json") ||
-            lower.contains("javascript") ||
-            lower.contains("xml") ||
-            lower.contains("csv") ||
-            lower.contains("html")
+        lower.starts_with("text/")
+            || lower.contains("json")
+            || lower.contains("javascript")
+            || lower.contains("xml")
+            || lower.contains("csv")
+            || lower.contains("html")
     }
 
     fn insert_serialized_map<T: Serialize>(map: &mut Map<String, Value>, obj: &Option<T>) {

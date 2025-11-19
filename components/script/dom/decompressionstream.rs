@@ -263,8 +263,8 @@ pub(crate) fn decompress_flush_and_enqueue(
     let offset = decompressor.get_ref().len();
     let is_ended = decompressor
         .write(&[0])
-        .map_err(|_| Error::Type("DecompressionStream: write() failed".to_string()))? ==
-        0;
+        .map_err(|_| Error::Type("DecompressionStream: write() failed".to_string()))?
+        == 0;
     decompressor
         .try_finish()
         .map_err(|_| Error::Type("DecompressionStream: try_finish() failed".to_string()))?;

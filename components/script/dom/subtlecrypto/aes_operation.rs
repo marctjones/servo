@@ -57,9 +57,9 @@ pub(crate) fn encrypt_aes_ctr(
     // then throw an OperationError.
     // Step 2. If the length member of normalizedAlgorithm is zero or is greater than 128, then
     // throw an OperationError.
-    if normalized_algorithm.counter.len() != 16 ||
-        normalized_algorithm.length == 0 ||
-        normalized_algorithm.length > 128
+    if normalized_algorithm.counter.len() != 16
+        || normalized_algorithm.length == 0
+        || normalized_algorithm.length > 128
     {
         return Err(Error::Operation);
     }

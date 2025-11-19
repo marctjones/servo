@@ -27,9 +27,9 @@ use winit::event_loop::ActiveEventLoop;
 use winit::window::Window;
 
 use super::app_state::RunningAppState;
-use super::components::{TabBar, Toolbar, UrlBar};
 use super::components::tab_bar::TabEvent;
 use super::components::toolbar::ToolbarEvent;
+use super::components::{TabBar, Toolbar, UrlBar};
 use super::events_loop::EventLoopProxy;
 use super::geometry::winit_position_to_euclid_point;
 use super::headed_window::Window as ServoWindow;
@@ -363,7 +363,8 @@ impl Minibrowser {
                         egui::Layout::left_to_right(egui::Align::Center),
                         |ui| {
                             // Navigation buttons using new toolbar component
-                            self.toolbar.show_navigation(ui, self.can_go_back, self.can_go_forward);
+                            self.toolbar
+                                .show_navigation(ui, self.can_go_back, self.can_go_forward);
 
                             ui.add_space(self.theme.spacing.sm);
 
@@ -413,8 +414,12 @@ impl Minibrowser {
                             for event in self.toolbar.take_events() {
                                 match event {
                                     ToolbarEvent::Back => event_queue.push(MinibrowserEvent::Back),
-                                    ToolbarEvent::Forward => event_queue.push(MinibrowserEvent::Forward),
-                                    ToolbarEvent::Reload => event_queue.push(MinibrowserEvent::Reload),
+                                    ToolbarEvent::Forward => {
+                                        event_queue.push(MinibrowserEvent::Forward)
+                                    },
+                                    ToolbarEvent::Reload => {
+                                        event_queue.push(MinibrowserEvent::Reload)
+                                    },
                                 }
                             }
                         },
@@ -424,12 +429,13 @@ impl Minibrowser {
 
             // Modern tab bar with enhanced styling
             TopBottomPanel::top("tabs")
-                .frame(egui::Frame::default()
-                    .fill(self.theme.colors.surface_variant)
-                    .inner_margin(egui::Margin::symmetric(
-                        self.theme.spacing.sm,
-                        self.theme.spacing.xs
-                    ))
+                .frame(
+                    egui::Frame::default()
+                        .fill(self.theme.colors.surface_variant)
+                        .inner_margin(egui::Margin::symmetric(
+                            self.theme.spacing.sm as i8,
+                            self.theme.spacing.xs as i8,
+                        )),
                 )
                 .show(ctx, |ui| {
                     // Show modern tab bar
@@ -469,8 +475,8 @@ impl Minibrowser {
             let rect = ctx.available_rect();
             let size = Size2D::new(rect.width(), rect.height()) * scale;
             let rect = Box2D::from_origin_and_size(Point2D::origin(), size);
-            if let Some(webview) = state.focused_webview() &&
-                rect != webview.rect()
+            if let Some(webview) = state.focused_webview()
+                && rect != webview.rect()
             {
                 webview.move_resize(rect);
                 // `rect` is sized to just the WebView viewport, which is required by
@@ -599,11 +605,11 @@ impl Minibrowser {
         //       because logical OR would short-circuit if any of the functions return true.
         //       We want to ensure that all functions are called. The "bitwise OR" operator
         //       does not short-circuit.
-        self.update_location_in_toolbar(state) |
-            self.update_load_status(state) |
-            self.update_status_text(state) |
-            self.update_title(state, window) |
-            self.update_can_go_back_and_forward(state)
+        self.update_location_in_toolbar(state)
+            | self.update_load_status(state)
+            | self.update_status_text(state)
+            | self.update_title(state, window)
+            | self.update_can_go_back_and_forward(state)
     }
 
     /// Returns true if a redraw is required after handling the provided event.

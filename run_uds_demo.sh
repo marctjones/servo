@@ -27,6 +27,9 @@ NC='\033[0m'
 # Configuration
 SOCKET_DIR="/tmp/servo-sockets"
 SOCKET_PATH="$SOCKET_DIR/localhost.sock"
+# URL format: http::unix///absolute/path/to/socket.sock/
+# Three slashes for absolute paths (like file:/// URLs)
+UDS_URL="http::unix//$SOCKET_PATH/"
 SERVER_PID=""
 MODE="gui"
 
@@ -143,22 +146,22 @@ echo -e "${GREEN}✓ Server running (PID: $SERVER_PID)${NC}"
 echo -e "  Socket: ${CYAN}$SOCKET_PATH${NC}"
 echo
 echo -e "${YELLOW}Server is ready! Use this URL in Servo:${NC}"
-echo -e "  ${GREEN}${BOLD}http::unix//localhost/${NC}"
+echo -e "  ${GREEN}${BOLD}$UDS_URL${NC}"
 echo
 
 # Step 3: Launch Servo
 echo -e "${BLUE}[3/3] Launching Servo...${NC}"
 
 if [ "$MODE" = "headless" ]; then
-    ./launch_servo.sh --headless "http::unix//localhost/"
+    ./launch_servo.sh --headless "$UDS_URL"
 else
     echo -e "${YELLOW}Tips:${NC}"
     echo -e "  • The address bar accepts extended URL syntax"
-    echo -e "  • Try: ${GREEN}http::unix//localhost/test${NC}"
-    echo -e "  • Try: ${GREEN}http::unix//localhost/about${NC}"
+    echo -e "  • Try: ${GREEN}http::unix//${SOCKET_PATH}/test${NC}"
+    echo -e "  • Try: ${GREEN}http::unix//${SOCKET_PATH}/about${NC}"
     echo -e "  • Press Ctrl+C to exit"
     echo
-    ./launch_servo.sh "http::unix//localhost/"
+    ./launch_servo.sh "$UDS_URL"
 fi
 
 echo

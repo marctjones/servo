@@ -785,8 +785,8 @@ impl DocumentEventHandler {
             let line = point_in_frame - last_pos;
             let dist = (line.dot(line) as f64).sqrt();
 
-            if now.duration_since(last_time) < double_click_timeout &&
-                dist < double_click_distance_threshold as f64
+            if now.duration_since(last_time) < double_click_timeout
+                && dist < double_click_distance_threshold as f64
             {
                 // A double click has occurred if this click is within a certain time and dist. of previous click.
                 let click_count = 2;
@@ -1010,9 +1010,9 @@ impl DocumentEventHandler {
             keyboard_event.event.key,
             Key::Character(_) | Key::Named(NamedKey::Enter)
         );
-        if keyboard_event.event.state == KeyState::Down &&
-            is_character_value_key &&
-            !keyboard_event.event.is_composing
+        if keyboard_event.event.state == KeyState::Down
+            && is_character_value_key
+            && !keyboard_event.event.is_composing
         {
             // https://w3c.github.io/uievents/#keypress-event-order
             let keypress_event = KeyboardEvent::new(
@@ -1046,9 +1046,9 @@ impl DocumentEventHandler {
         // however *when* we do it is up to us.
         // Here, we're dispatching it after the key event so the script has a chance to cancel it
         // https://www.w3.org/Bugs/Public/show_bug.cgi?id=27337
-        if (keyboard_event.event.key == Key::Named(NamedKey::Enter) ||
-            keyboard_event.event.code == Code::Space) &&
-            keyboard_event.event.state == KeyState::Up
+        if (keyboard_event.event.key == Key::Named(NamedKey::Enter)
+            || keyboard_event.event.code == Code::Space)
+            && keyboard_event.event.state == KeyState::Up
         {
             if let Some(elem) = target.downcast::<Element>() {
                 elem.upcast::<Node>()
@@ -1587,8 +1587,8 @@ impl DocumentEventHandler {
                     KeyboardScroll::Home => Vector2D::new(0.0, -current_scroll_offset.y),
                     KeyboardScroll::End => Vector2D::new(
                         0.0,
-                        -current_scroll_offset.y + scrolling_box.content_size().height -
-                            scrolling_box.size().height,
+                        -current_scroll_offset.y + scrolling_box.content_size().height
+                            - scrolling_box.size().height,
                     ),
                     KeyboardScroll::PageDown => {
                         Vector2D::new(0.0, scrolling_box.size().height - 2.0 * LINE_HEIGHT)

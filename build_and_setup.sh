@@ -16,7 +16,8 @@ set -e
 # Configuration
 SOCKET_DIR="/tmp/servo-sockets"
 SOCKET_PATH="$SOCKET_DIR/localhost.sock"
-UDS_URL="http::unix//localhost/"
+# URL format: http::unix///absolute/path/to/socket.sock/
+UDS_URL="http::unix//$SOCKET_PATH/"
 
 # Colors
 RED='\033[0;31m'
@@ -429,7 +430,7 @@ echo -e "  • Request path and query string"
 echo -e "  • All HTTP headers with values"
 echo
 echo -e "${BOLD}Servo Terminal Output (with RUST_LOG=net=debug):${NC}"
-echo -e "  • TransportUrl parsing: 'http::unix//localhost/'"
+echo -e "  • TransportUrl parsing: '$UDS_URL'"
 echo -e "  • Socket path resolution: localhost → $SOCKET_PATH"
 echo -e "  • Connection establishment to Unix socket"
 echo -e "  • HTTP request/response data transfer"

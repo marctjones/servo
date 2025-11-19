@@ -683,8 +683,8 @@ impl Painter {
                 SpatialTreeItemKey::new(0, 0),
             );
 
-            let scaled_webview_rect = webview_renderer.rect /
-                webview_renderer.device_pixels_per_page_pixel_not_including_pinch_zoom();
+            let scaled_webview_rect = webview_renderer.rect
+                / webview_renderer.device_pixels_per_page_pixel_not_including_pinch_zoom();
             builder.push_iframe(
                 LayoutRect::from_untyped(&scaled_webview_rect.to_untyped()),
                 LayoutRect::from_untyped(&scaled_webview_rect.to_untyped()),
@@ -779,9 +779,9 @@ impl Painter {
         let mut flags = webrender.get_debug_flags();
         let flag = match option {
             WebRenderDebugOption::Profiler => {
-                webrender::DebugFlags::PROFILER_DBG |
-                    webrender::DebugFlags::GPU_TIME_QUERIES |
-                    webrender::DebugFlags::GPU_SAMPLE_QUERIES
+                webrender::DebugFlags::PROFILER_DBG
+                    | webrender::DebugFlags::GPU_TIME_QUERIES
+                    | webrender::DebugFlags::GPU_SAMPLE_QUERIES
             },
             WebRenderDebugOption::TextureCacheDebug => webrender::DebugFlags::TEXTURE_CACHE_DBG,
             WebRenderDebugOption::RenderTargetDebug => webrender::DebugFlags::RENDER_TARGET_DBG,
@@ -1051,8 +1051,8 @@ impl Painter {
                 .set(PaintMetricState::Seen(epoch, first_reflow));
         }
 
-        if details.first_contentful_paint_metric.get() == PaintMetricState::Waiting &&
-            display_list_info.is_contentful
+        if details.first_contentful_paint_metric.get() == PaintMetricState::Waiting
+            && display_list_info.is_contentful
         {
             details
                 .first_contentful_paint_metric

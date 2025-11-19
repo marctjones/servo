@@ -1231,10 +1231,10 @@ impl ScriptThread {
             .iter()
             .any(|(_, document)| document.needs_rendering_update());
         let running_animations = self.documents.borrow().iter().any(|(_, document)| {
-            document.is_fully_active() &&
-                !document.window().throttled() &&
-                (document.animations().running_animation_count() != 0 ||
-                    document.has_active_request_animation_frame_callbacks())
+            document.is_fully_active()
+                && !document.window().throttled()
+                && (document.animations().running_animation_count() != 0
+                    || document.has_active_request_animation_frame_callbacks())
         });
 
         // If we are not running animations and no rendering update is
@@ -1456,8 +1456,8 @@ impl ScriptThread {
             docs.clear();
         }
 
-        let built_any_display_lists = self.needs_rendering_update.load(Ordering::Relaxed) &&
-            self.update_the_rendering(can_gc);
+        let built_any_display_lists = self.needs_rendering_update.load(Ordering::Relaxed)
+            && self.update_the_rendering(can_gc);
 
         self.maybe_fulfill_font_ready_promises(can_gc);
         self.maybe_resolve_pending_screenshot_readiness_requests(can_gc);
@@ -1822,9 +1822,9 @@ impl ScriptThread {
                     document.handle_no_longer_waiting_on_asynchronous_image_updates();
                 }
             },
-            msg @ ScriptThreadMessage::SpawnPipeline(..) |
-            msg @ ScriptThreadMessage::ExitFullScreen(..) |
-            msg @ ScriptThreadMessage::ExitScriptThread => {
+            msg @ ScriptThreadMessage::SpawnPipeline(..)
+            | msg @ ScriptThreadMessage::ExitFullScreen(..)
+            | msg @ ScriptThreadMessage::ExitScriptThread => {
                 panic!("should have handled {:?} already", msg)
             },
             ScriptThreadMessage::SetScrollStates(pipeline_id, scroll_states) => {
@@ -2487,8 +2487,8 @@ impl ScriptThread {
                 // creator's origin. This must match the logic in the constellation
                 // when creating a new pipeline
                 let not_an_about_blank_and_about_srcdoc_load =
-                    new_pipeline_info.load_data.url.as_str() != "about:blank" &&
-                        new_pipeline_info.load_data.url.as_str() != "about:srcdoc";
+                    new_pipeline_info.load_data.url.as_str() != "about:blank"
+                        && new_pipeline_info.load_data.url.as_str() != "about:srcdoc";
                 let origin = if not_an_about_blank_and_about_srcdoc_load {
                     MutableOrigin::new(new_pipeline_info.load_data.url.origin())
                 } else if let Some(parent) = new_pipeline_info

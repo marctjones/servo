@@ -74,8 +74,8 @@ impl VirtualMethods for SVGImageElement {
         self.super_type()
             .unwrap()
             .attribute_mutated(attr, mutation, can_gc);
-        if attr.local_name() == &local_name!("href") &&
-            matches!(attr.namespace(), &ns!() | &ns!(xlink))
+        if attr.local_name() == &local_name!("href")
+            && matches!(attr.namespace(), &ns!() | &ns!(xlink))
         {
             if let AttributeMutation::Set(..) = mutation {
                 self.fetch_image_resource();

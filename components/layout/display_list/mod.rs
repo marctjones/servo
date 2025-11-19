@@ -1106,9 +1106,9 @@ impl<'a> BuilderForBoxFragment<'a> {
     }
 
     fn build(&mut self, builder: &mut DisplayListBuilder, section: StackingContextSection) {
-        if self.is_hit_test_for_scrollable_overflow &&
-            self.fragment.style.get_inherited_ui().pointer_events !=
-                style::computed_values::pointer_events::T::None
+        if self.is_hit_test_for_scrollable_overflow
+            && self.fragment.style.get_inherited_ui().pointer_events
+                != style::computed_values::pointer_events::T::None
         {
             self.build_hit_test(builder, self.fragment.scrollable_overflow().to_webrender());
             return;
@@ -1186,8 +1186,8 @@ impl<'a> BuilderForBoxFragment<'a> {
             return;
         }
         // If the `<body>` background was inherited by the root element, don't paint it again here.
-        if !builder.paint_body_background &&
-            flags.intersects(FragmentFlags::IS_BODY_ELEMENT_OF_HTML_ELEMENT_ROOT)
+        if !builder.paint_body_background
+            && flags.intersects(FragmentFlags::IS_BODY_ELEMENT_OF_HTML_ELEMENT_ROOT)
         {
             return;
         }
@@ -1891,10 +1891,10 @@ pub(super) fn compute_margin_box_radius(
 impl BoxFragment {
     fn border_radius(&self) -> BorderRadius {
         let border = self.style.get_border();
-        if border.border_top_left_radius.0.is_zero() &&
-            border.border_top_right_radius.0.is_zero() &&
-            border.border_bottom_right_radius.0.is_zero() &&
-            border.border_bottom_left_radius.0.is_zero()
+        if border.border_top_left_radius.0.is_zero()
+            && border.border_top_right_radius.0.is_zero()
+            && border.border_bottom_right_radius.0.is_zero()
+            && border.border_bottom_left_radius.0.is_zero()
         {
             return BorderRadius::zero();
         }

@@ -31,11 +31,11 @@ pub(crate) fn make_marker<'dom>(
             PseudoElementContentItem::Text(" ".into()),
         ]),
         // XXX: Non-None image types unimplemented.
-        Image::ImageSet(..) |
-        Image::Gradient(..) |
-        Image::CrossFade(..) |
-        Image::PaintWorklet(..) |
-        Image::None => None,
+        Image::ImageSet(..)
+        | Image::Gradient(..)
+        | Image::CrossFade(..)
+        | Image::PaintWorklet(..)
+        | Image::None => None,
         Image::LightDark(..) => unreachable!("light-dark() should be disabled"),
     };
     let content = marker_image().or_else(|| {
@@ -59,34 +59,34 @@ fn marker_string(style: &style_structs::List) -> Option<&'static str> {
         ListStyleType::Square => Some("▪\u{00a0}"),
         ListStyleType::DisclosureOpen => Some("▾\u{00a0}"),
         ListStyleType::DisclosureClosed => Some("‣\u{00a0}"),
-        ListStyleType::Decimal |
-        ListStyleType::LowerAlpha |
-        ListStyleType::UpperAlpha |
-        ListStyleType::ArabicIndic |
-        ListStyleType::Bengali |
-        ListStyleType::Cambodian |
-        ListStyleType::CjkDecimal |
-        ListStyleType::Devanagari |
-        ListStyleType::Gujarati |
-        ListStyleType::Gurmukhi |
-        ListStyleType::Kannada |
-        ListStyleType::Khmer |
-        ListStyleType::Lao |
-        ListStyleType::Malayalam |
-        ListStyleType::Mongolian |
-        ListStyleType::Myanmar |
-        ListStyleType::Oriya |
-        ListStyleType::Persian |
-        ListStyleType::Telugu |
-        ListStyleType::Thai |
-        ListStyleType::Tibetan |
-        ListStyleType::CjkEarthlyBranch |
-        ListStyleType::CjkHeavenlyStem |
-        ListStyleType::LowerGreek |
-        ListStyleType::Hiragana |
-        ListStyleType::HiraganaIroha |
-        ListStyleType::Katakana |
-        ListStyleType::KatakanaIroha => {
+        ListStyleType::Decimal
+        | ListStyleType::LowerAlpha
+        | ListStyleType::UpperAlpha
+        | ListStyleType::ArabicIndic
+        | ListStyleType::Bengali
+        | ListStyleType::Cambodian
+        | ListStyleType::CjkDecimal
+        | ListStyleType::Devanagari
+        | ListStyleType::Gujarati
+        | ListStyleType::Gurmukhi
+        | ListStyleType::Kannada
+        | ListStyleType::Khmer
+        | ListStyleType::Lao
+        | ListStyleType::Malayalam
+        | ListStyleType::Mongolian
+        | ListStyleType::Myanmar
+        | ListStyleType::Oriya
+        | ListStyleType::Persian
+        | ListStyleType::Telugu
+        | ListStyleType::Thai
+        | ListStyleType::Tibetan
+        | ListStyleType::CjkEarthlyBranch
+        | ListStyleType::CjkHeavenlyStem
+        | ListStyleType::LowerGreek
+        | ListStyleType::Hiragana
+        | ListStyleType::HiraganaIroha
+        | ListStyleType::Katakana
+        | ListStyleType::KatakanaIroha => {
             // TODO: Implement support for counters.
             None
         },

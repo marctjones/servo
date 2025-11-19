@@ -26,10 +26,10 @@ pub fn get_default_url(
     cwd: impl AsRef<Path>,
     exists: impl FnOnce(&PathBuf) -> bool,
     preferences: &crate::prefs::ServoShellPreferences,
-) -> ServoUrl {
+) -> (ServoUrl, Option<Transport>, Option<String>) {
     // If the url is not provided, we fallback to the homepage in prefs,
     // or a blank page in case the homepage is not set either.
-    let mut new_url = None;
+    let mut result: Option<(ServoUrl, Option<Transport>, Option<String>)> = None;
     let cmdline_url = url_opt.map(|s| s.to_string()).and_then(|url_string| {
         parse_url_or_filename(cwd.as_ref(), &url_string)
             .inspect_err(|&error| {
@@ -42,7 +42,7 @@ pub fn get_default_url(
         // Check if the URL path corresponds to a file
         match (url.scheme(), url.host(), url.to_file_path()) {
             ("file", None, Ok(ref path)) if exists(path) => {
-                new_url = cmdline_url;
+                result = Some((url, None, None));
             },
             _ => {},
         }
@@ -52,18 +52,20 @@ pub fn get_default_url(
         clippy::collapsible_if,
         reason = "let chains are not available in 1.85"
     )]
-    if new_url.is_none() {
+    if result.is_none() {
         if let Some(url_opt) = url_opt {
-            // Extract just the URL, discarding transport info for default URL
-            new_url = location_bar_input_to_url(url_opt, &preferences.searchpage)
-                .map(|(url, _, _)| url);
+            // Parse with transport info preserved
+            result = location_bar_input_to_url(url_opt, &preferences.searchpage);
         }
     }
 
-    let pref_url = parse_url_or_filename(cwd.as_ref(), &preferences.homepage).ok();
-    let blank_url = ServoUrl::parse("about:blank").ok();
+    // Try homepage from prefs with transport info
+    if result.is_none() {
+        result = location_bar_input_to_url(&preferences.homepage, &preferences.searchpage);
+    }
 
-    new_url.or(pref_url).or(blank_url).unwrap()
+    // Final fallback to about:blank
+    result.unwrap_or_else(|| (ServoUrl::parse("about:blank").unwrap(), None, None))
 }
 
 /// Interpret an input URL.
@@ -104,8 +106,8 @@ fn try_as_file(request: &str) -> Option<ServoUrl> {
 
 fn try_as_domain(request: &str) -> Option<ServoUrl> {
     fn is_domain_like(s: &str) -> bool {
-        !s.starts_with('/') && s.contains('/') ||
-            (!s.contains(' ') && !s.starts_with('.') && s.split('.').count() > 1)
+        !s.starts_with('/') && s.contains('/')
+            || (!s.contains(' ') && !s.starts_with('.') && s.split('.').count() > 1)
     }
 
     if !request.contains(' ') && is_reg_domain(request) || is_domain_like(request) {

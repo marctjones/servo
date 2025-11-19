@@ -754,8 +754,8 @@ impl Default for DOMString {
 impl std::cmp::PartialEq<str> for DOMString {
     fn eq(&self, other: &str) -> bool {
         if other.is_ascii() {
-            other.as_bytes() ==
-                match self.view().encoded_bytes() {
+            other.as_bytes()
+                == match self.view().encoded_bytes() {
                     EncodedBytes::Latin1Bytes(items) => items,
                     EncodedBytes::Utf8Bytes(s) => s,
                 }
@@ -769,8 +769,8 @@ impl std::cmp::PartialEq<str> for DOMString {
 impl std::cmp::PartialEq<&str> for DOMString {
     fn eq(&self, other: &&str) -> bool {
         if other.is_ascii() {
-            other.as_bytes() ==
-                match self.view().encoded_bytes() {
+            other.as_bytes()
+                == match self.view().encoded_bytes() {
                     EncodedBytes::Latin1Bytes(items) => items,
                     EncodedBytes::Utf8Bytes(s) => s,
                 }
@@ -784,8 +784,8 @@ impl std::cmp::PartialEq<&str> for DOMString {
 impl std::cmp::PartialEq<String> for DOMString {
     fn eq(&self, other: &String) -> bool {
         if other.is_ascii() {
-            other.as_bytes() ==
-                match self.view().encoded_bytes() {
+            other.as_bytes()
+                == match self.view().encoded_bytes() {
                     EncodedBytes::Latin1Bytes(items) => items,
                     EncodedBytes::Utf8Bytes(s) => s,
                 }

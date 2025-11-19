@@ -46,8 +46,8 @@ use servo_url::{ImmutableOrigin, ServoUrl};
 
 use crate::async_runtime::{init_async_runtime, spawn_task};
 use crate::connector::{
-    CACertificates, CertificateErrorOverrideManager, create_http_client,
-    create_tls_config, create_unix_http_client,
+    CACertificates, CertificateErrorOverrideManager, create_http_client, create_tls_config,
+    create_unix_http_client,
 };
 use crate::cookie::ServoCookie;
 use crate::cookie_storage::CookieStorage;
@@ -206,13 +206,11 @@ fn create_http_states(
         history_states: RwLock::new(FxHashMap::default()),
         http_cache: RwLock::new(http_cache),
         http_cache_state: Mutex::new(HashMap::new()),
-        client: create_http_client(
-            create_tls_config(
-                ca_certificates.clone(),
-                ignore_certificate_errors,
-                override_manager.clone(),
-            ),
-        ),
+        client: create_http_client(create_tls_config(
+            ca_certificates.clone(),
+            ignore_certificate_errors,
+            override_manager.clone(),
+        )),
         unix_client: unix_client.clone(),
         override_manager,
         embedder_proxy: Mutex::new(embedder_proxy.clone()),
@@ -226,13 +224,11 @@ fn create_http_states(
         history_states: RwLock::new(FxHashMap::default()),
         http_cache: RwLock::new(HttpCache::default()),
         http_cache_state: Mutex::new(HashMap::new()),
-        client: create_http_client(
-            create_tls_config(
-                ca_certificates,
-                ignore_certificate_errors,
-                override_manager.clone(),
-            ),
-        ),
+        client: create_http_client(create_tls_config(
+            ca_certificates,
+            ignore_certificate_errors,
+            override_manager.clone(),
+        )),
         unix_client,
         override_manager,
         embedder_proxy: Mutex::new(embedder_proxy),

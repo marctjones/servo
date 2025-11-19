@@ -4,10 +4,10 @@
 
 //! Modern UI components for Servo browser
 
-pub mod url_bar;
 pub mod tab_bar;
 pub mod toolbar;
+pub mod url_bar;
 
-pub use url_bar::{UrlBar, UrlDisplayMode, TransportBadge};
 pub use tab_bar::TabBar;
 pub use toolbar::Toolbar;
+pub use url_bar::{TransportBadge, UrlBar, UrlDisplayMode};

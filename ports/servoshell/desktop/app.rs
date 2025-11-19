@@ -13,7 +13,7 @@ use std::{env, fs};
 
 use ::servo::ServoBuilder;
 use crossbeam_channel::unbounded;
-use log::{info, trace, warn};
+use log::{debug, info, trace, warn};
 use net::protocols::ProtocolRegistry;
 use servo::config::opts::Opts;
 use servo::config::prefs::Preferences;
@@ -47,6 +47,8 @@ pub struct App {
     waker: Box<dyn EventLoopWaker>,
     proxy: Option<EventLoopProxy>,
     initial_url: ServoUrl,
+    initial_transport: Option<servo::net::transport_url::Transport>,
+    initial_socket_path: Option<String>,
     t_start: Instant,
     t: Instant,
     state: AppState,
@@ -74,7 +76,7 @@ impl App {
         servo_shell_preferences: ServoShellPreferences,
         events_loop: &EventsLoop,
     ) -> Self {
-        let initial_url = get_default_url(
+        let (initial_url, initial_transport, initial_socket_path) = get_default_url(
             servo_shell_preferences.url.as_deref(),
             env::current_dir().unwrap(),
             |path| fs::metadata(path).is_ok(),
@@ -92,6 +94,8 @@ impl App {
             waker: events_loop.create_event_loop_waker(),
             proxy: events_loop.event_loop_proxy(),
             initial_url: initial_url.clone(),
+            initial_transport,
+            initial_socket_path,
             t_start: t,
             t,
             state: AppState::Initializing,
@@ -174,7 +178,11 @@ impl App {
             self.servoshell_preferences.clone(),
             webdriver_receiver,
         ));
-        running_state.create_and_focus_toplevel_webview(self.initial_url.clone().into_url());
+        running_state.create_and_focus_toplevel_webview(
+            self.initial_url.clone().into_url(),
+            self.initial_transport,
+            self.initial_socket_path.clone(),
+        );
         if let Some(ref mut minibrowser) = self.minibrowser {
             minibrowser.update(window.as_ref(), &running_state, "init");
         }
@@ -281,10 +289,19 @@ impl App {
                         break;
                     };
                     if let Some(focused_webview) = state.focused_webview() {
-                        // For now, just load the URL - transport info will be re-parsed in http_loader
-                        // TODO: Pass transport info through load() when WebView API supports it
-                        debug!("Loading URL with transport {:?}, socket_path {:?}", transport, socket_path);
-                        focused_webview.load(url.into_url());
+                        debug!(
+                            "Loading URL with transport {:?}, socket_path {:?}",
+                            transport, socket_path
+                        );
+                        if let Some(transport) = transport {
+                            focused_webview.load_with_transport(
+                                url.into_url(),
+                                transport,
+                                socket_path,
+                            );
+                        } else {
+                            focused_webview.load(url.into_url());
+                        }
                     }
                 },
                 MinibrowserEvent::Back => {
@@ -311,7 +328,11 @@ impl App {
                 },
                 MinibrowserEvent::NewWebView => {
                     minibrowser.update_location_dirty(false);
-                    state.create_and_focus_toplevel_webview(Url::parse("servo:newtab").unwrap());
+                    state.create_and_focus_toplevel_webview(
+                        Url::parse("servo:newtab").unwrap(),
+                        None,
+                        None,
+                    );
                 },
                 MinibrowserEvent::CloseWebView(id) => {
                     minibrowser.update_location_dirty(false);
@@ -346,8 +367,11 @@ impl App {
                     running_state.servo().execute_webdriver_command(msg);
                 },
                 WebDriverCommandMsg::NewWebView(response_sender, load_status_sender) => {
-                    let new_webview =
-                        running_state.create_toplevel_webview(Url::parse("about:blank").unwrap());
+                    let new_webview = running_state.create_toplevel_webview(
+                        Url::parse("about:blank").unwrap(),
+                        None,
+                        None,
+                    );
 
                     if let Err(error) = response_sender.send(new_webview.id()) {
                         warn!("Failed to send response of NewWebview: {error}");

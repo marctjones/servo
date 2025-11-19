@@ -309,8 +309,8 @@ impl<'dom> IncrementalBoxTreeUpdate<'dom> {
             return None;
         }
 
-        if potential_dirty_root_node.type_id() ==
-            LayoutNodeType::Element(LayoutElementType::HTMLBodyElement)
+        if potential_dirty_root_node.type_id()
+            == LayoutNodeType::Element(LayoutElementType::HTMLBodyElement)
         {
             // This can require changes to the canvas background.
             return None;

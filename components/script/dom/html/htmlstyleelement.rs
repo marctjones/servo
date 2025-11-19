@@ -290,8 +290,8 @@ impl VirtualMethods for HTMLStyleElement {
         // and one of its child nodes is modified by a script."
         // TODO: Handle Text child contents being mutated.
         let node = self.upcast::<Node>();
-        if (node.is_in_a_document_tree() || node.is_in_a_shadow_tree()) &&
-            !self.in_stack_of_open_elements.get()
+        if (node.is_in_a_document_tree() || node.is_in_a_shadow_tree())
+            && !self.in_stack_of_open_elements.get()
         {
             self.parse_own_css();
         }
@@ -337,8 +337,8 @@ impl VirtualMethods for HTMLStyleElement {
         }
 
         let node = self.upcast::<Node>();
-        if !(node.is_in_a_document_tree() || node.is_in_a_shadow_tree()) ||
-            self.in_stack_of_open_elements.get()
+        if !(node.is_in_a_document_tree() || node.is_in_a_shadow_tree())
+            || self.in_stack_of_open_elements.get()
         {
             return;
         }

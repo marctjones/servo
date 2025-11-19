@@ -897,8 +897,8 @@ impl RunningAppState {
         self.active_webview().paint();
         self.rendering_context.present();
 
-        if self.servoshell_preferences().exit_after_stable_image &&
-            self.base().achieved_stable_image.get()
+        if self.servoshell_preferences().exit_after_stable_image
+            && self.base().achieved_stable_image.get()
         {
             self.request_shutdown();
         }

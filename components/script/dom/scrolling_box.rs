@@ -211,8 +211,8 @@ impl ScrollingBox {
         current_scroll_offset: f32,
     ) -> f32 {
         let element_size = element_end - element_start;
-        current_scroll_offset +
-            match alignment {
+        current_scroll_offset
+            + match alignment {
                 // Step 1 & 5: If inline is "start", then align element start edge with scrolling box start edge.
                 ScrollLogicalPosition::Start => element_start,
                 // Step 2 & 6: If inline is "end", then align element end edge with
@@ -232,8 +232,8 @@ impl ScrollingBox {
                     // size is less than scrolling box size or If element end edge is outside
                     // scrolling box end edge and element size is greater than scrolling box size:
                     // Align element start edge with scrolling box start edge.
-                    if (element_start < viewport_start && element_size <= container_size) ||
-                        (element_end > viewport_end && element_size >= container_size)
+                    if (element_start < viewport_start && element_size <= container_size)
+                        || (element_end > viewport_end && element_size >= container_size)
                     {
                         element_start
                     }
@@ -241,8 +241,8 @@ impl ScrollingBox {
                     // size is greater than scrolling box size or If element start edge is outside
                     // scrolling box end edge and element size is less than scrolling box size:
                     // Align element end edge with scrolling box end edge.
-                    else if (element_end > viewport_end && element_size < container_size) ||
-                        (element_start < viewport_start && element_size > container_size)
+                    else if (element_end > viewport_end && element_size < container_size)
+                        || (element_start < viewport_start && element_size > container_size)
                     {
                         element_end - container_size
                     }

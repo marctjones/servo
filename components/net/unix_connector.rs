@@ -50,7 +50,9 @@ fn validate_socket_path(socket_path: &Path, allowed_base: Option<&Path>) -> bool
     // Normalize the path and check if it's within allowed base
     if let Some(base) = allowed_base {
         // Canonicalize paths if they exist, otherwise just check components
-        let canonical_path = socket_path.canonicalize().unwrap_or_else(|_| socket_path.to_path_buf());
+        let canonical_path = socket_path
+            .canonicalize()
+            .unwrap_or_else(|_| socket_path.to_path_buf());
         let canonical_base = base.canonicalize().unwrap_or_else(|_| base.to_path_buf());
 
         if !canonical_path.starts_with(&canonical_base) {
@@ -104,11 +106,7 @@ impl SocketMapping {
             return;
         }
 
-        debug!(
-            "Adding UDS mapping: {} -> {}",
-            host,
-            socket_path.display()
-        );
+        debug!("Adding UDS mapping: {} -> {}", host, socket_path.display());
         match self.mappings.write() {
             Ok(mut mappings) => {
                 mappings.insert(host, socket_path);
@@ -122,19 +120,16 @@ impl SocketMapping {
     /// Get the socket path for a given hostname
     pub fn get_socket_path(&self, host: &str) -> PathBuf {
         match self.mappings.read() {
-            Ok(mappings) => mappings
-                .get(host)
-                .cloned()
-                .unwrap_or_else(|| {
-                    // Default mapping: hostname to socket file in default directory
-                    let socket_path = self.default_socket_dir.join(format!("{}.sock", host));
-                    debug!(
-                        "No explicit mapping for '{}', using default: {}",
-                        host,
-                        socket_path.display()
-                    );
-                    socket_path
-                }),
+            Ok(mappings) => mappings.get(host).cloned().unwrap_or_else(|| {
+                // Default mapping: hostname to socket file in default directory
+                let socket_path = self.default_socket_dir.join(format!("{}.sock", host));
+                debug!(
+                    "No explicit mapping for '{}', using default: {}",
+                    host,
+                    socket_path.display()
+                );
+                socket_path
+            }),
             Err(e) => {
                 log::error!("Failed to acquire read lock for socket mappings: {}", e);
                 // Fallback to default path on lock failure

@@ -482,13 +482,13 @@ fn ensure_cross_origin_property_holder(
             RawHandleObject::null(),
         ));
 
-        if out_holder.get().is_null() ||
-            !jsapi::JS_DefineProperties(
+        if out_holder.get().is_null()
+            || !jsapi::JS_DefineProperties(
                 *cx,
                 out_holder.handle(),
                 cross_origin_properties.attributes.as_ptr(),
-            ) ||
-            !jsapi::JS_DefineFunctions(
+            )
+            || !jsapi::JS_DefineFunctions(
                 *cx,
                 out_holder.handle(),
                 cross_origin_properties.methods.as_ptr(),

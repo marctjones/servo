@@ -496,8 +496,8 @@ impl ServoParser {
         // Store the whole input for the devtools Sources panel, if the devtools server is running
         // and we are parsing for a document load (not just things like innerHTML).
         // TODO: check if a devtools client is actually connected and/or wants the sources?
-        let content_for_devtools = (document.global().devtools_chan().is_some() &&
-            document.has_browsing_context())
+        let content_for_devtools = (document.global().devtools_chan().is_some()
+            && document.has_browsing_context())
         .then_some(DomRefCell::new(String::new()));
 
         ServoParser {
@@ -1195,9 +1195,9 @@ impl FetchResponseListener for ParserContext {
             Err(error) => (
                 // Check variant without moving
                 match &error {
-                    NetworkError::SslValidation(..) |
-                    NetworkError::Internal(..) |
-                    NetworkError::Crash(..) => {
+                    NetworkError::SslValidation(..)
+                    | NetworkError::Internal(..)
+                    | NetworkError::Crash(..) => {
                         let mut meta = Metadata::default(self.url.clone());
                         let mime: Option<Mime> = "text/html".parse().ok();
                         meta.set_content_type(mime.as_ref());
@@ -1704,8 +1704,8 @@ impl TreeSink for Sink {
         let elem = handle.downcast::<Element>().unwrap();
         elem.get_attribute(&ns!(), &local_name!("encoding"))
             .is_some_and(|attr| {
-                attr.value().eq_ignore_ascii_case("text/html") ||
-                    attr.value().eq_ignore_ascii_case("application/xhtml+xml")
+                attr.value().eq_ignore_ascii_case("text/html")
+                    || attr.value().eq_ignore_ascii_case("application/xhtml+xml")
             })
     }
 

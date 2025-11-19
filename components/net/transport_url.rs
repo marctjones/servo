@@ -139,8 +139,7 @@ impl TransportUrl {
             };
 
         // Step 3: Handle protocol downgrading for local transports
-        let (final_scheme, original_scheme) =
-            Self::adjust_scheme_for_transport(scheme, &transport);
+        let (final_scheme, original_scheme) = Self::adjust_scheme_for_transport(scheme, &transport);
 
         // Step 4: Reconstruct URL for standard parser
         // For Unix sockets, the authority component IS the socket path (path-based)
@@ -218,9 +217,7 @@ impl TransportUrl {
         let adjusted = match (scheme.to_lowercase().as_str(), transport) {
             // Downgrade secure protocols for local/Unix transports
             ("https", Transport::Unix) => {
-                warn!(
-                    "Downgrading HTTPS to HTTP for Unix socket transport (TLS not applicable)"
-                );
+                warn!("Downgrading HTTPS to HTTP for Unix socket transport (TLS not applicable)");
                 "http"
             },
             ("wss", Transport::Unix) => {
@@ -436,8 +433,16 @@ mod tests {
     #[test]
     fn test_transport_info_preserved_through_conversion() {
         let test_cases = vec![
-            ("http::unix///tmp/test.sock/api", Transport::Unix, Some("/tmp/test.sock")),
-            ("http::unix//relative.sock/path", Transport::Unix, Some("relative.sock")),
+            (
+                "http::unix///tmp/test.sock/api",
+                Transport::Unix,
+                Some("/tmp/test.sock"),
+            ),
+            (
+                "http::unix//relative.sock/path",
+                Transport::Unix,
+                Some("relative.sock"),
+            ),
             ("http::tcp//localhost:8080", Transport::Tcp, None),
             ("https://example.com", Transport::Tcp, None),
         ];
@@ -448,13 +453,15 @@ mod tests {
             assert_eq!(
                 transport_url.transport(),
                 &expected_transport,
-                "Transport mismatch for {}", url_str
+                "Transport mismatch for {}",
+                url_str
             );
 
             assert_eq!(
                 transport_url.unix_socket_path(),
                 expected_socket,
-                "Socket path mismatch for {}", url_str
+                "Socket path mismatch for {}",
+                url_str
             );
         }
     }
@@ -462,7 +469,10 @@ mod tests {
     #[test]
     fn test_socket_path_extraction() {
         let urls = vec![
-            ("http::unix///var/run/docker.sock/v1/containers", "/var/run/docker.sock"),
+            (
+                "http::unix///var/run/docker.sock/v1/containers",
+                "/var/run/docker.sock",
+            ),
             ("http::unix//app.socket/api/endpoint", "app.socket"),
             ("http::unix///tmp/my-app.sock", "/tmp/my-app.sock"),
         ];
@@ -472,7 +482,8 @@ mod tests {
             assert_eq!(
                 transport_url.unix_socket_path(),
                 Some(expected_path),
-                "Failed to extract socket path from {}", input
+                "Failed to extract socket path from {}",
+                input
             );
         }
     }
@@ -548,8 +559,7 @@ mod tests {
 
     #[test]
     fn test_unix_url_with_query_and_fragment() {
-        let url =
-            TransportUrl::parse("http::unix///tmp/test.sock/api?param=1#anchor").unwrap();
+        let url = TransportUrl::parse("http::unix///tmp/test.sock/api?param=1#anchor").unwrap();
         assert_eq!(url.transport(), &Transport::Unix);
         assert_eq!(url.unix_socket_path(), Some("/tmp/test.sock"));
         assert!(url.query().unwrap().contains("param=1"));

@@ -102,11 +102,11 @@ impl CSSMethods<crate::DomTypeHolder> for CSS {
             .layout_mut()
             .register_custom_property(property_registration)
             .map_err(|error| match error {
-                RegisterPropertyError::InvalidName |
-                RegisterPropertyError::InvalidSyntax |
-                RegisterPropertyError::InvalidInitialValue |
-                RegisterPropertyError::NoInitialValue |
-                RegisterPropertyError::InitialValueNotComputationallyIndependent => {
+                RegisterPropertyError::InvalidName
+                | RegisterPropertyError::InvalidSyntax
+                | RegisterPropertyError::InvalidInitialValue
+                | RegisterPropertyError::NoInitialValue
+                | RegisterPropertyError::InitialValueNotComputationallyIndependent => {
                     Error::Syntax(None)
                 },
                 RegisterPropertyError::AlreadyRegistered => Error::InvalidModification,

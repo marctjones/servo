@@ -326,8 +326,9 @@ impl TouchHandler {
         // if the current sequence ID does not exist in the map, then it was already handled
         if !self
             .touch_sequence_map
-            .contains_key(&self.current_sequence_id) ||
-            self.get_touch_sequence(self.current_sequence_id)
+            .contains_key(&self.current_sequence_id)
+            || self
+                .get_touch_sequence(self.current_sequence_id)
                 .is_finished()
         {
             self.current_sequence_id.next();
@@ -439,8 +440,8 @@ impl TouchHandler {
                         point,
                         event_count: 1,
                     }))
-                } else if delta.x.abs() > TOUCH_PAN_MIN_SCREEN_PX ||
-                    delta.y.abs() > TOUCH_PAN_MIN_SCREEN_PX
+                } else if delta.x.abs() > TOUCH_PAN_MIN_SCREEN_PX
+                    || delta.y.abs() > TOUCH_PAN_MIN_SCREEN_PX
                 {
                     #[cfg(feature = "tracing")]
                     let _span = tracing::info_span!(
@@ -469,9 +470,9 @@ impl TouchHandler {
                 }
             },
             2 => {
-                if touch_sequence.state == Pinching ||
-                    delta.x.abs() > TOUCH_PAN_MIN_SCREEN_PX ||
-                    delta.y.abs() > TOUCH_PAN_MIN_SCREEN_PX
+                if touch_sequence.state == Pinching
+                    || delta.x.abs() > TOUCH_PAN_MIN_SCREEN_PX
+                    || delta.y.abs() > TOUCH_PAN_MIN_SCREEN_PX
                 {
                     touch_sequence.state = Pinching;
                     let (d0, _) = touch_sequence.pinch_distance_and_center();

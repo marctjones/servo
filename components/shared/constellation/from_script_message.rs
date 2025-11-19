@@ -27,6 +27,7 @@ use ipc_channel::ipc::IpcSender;
 use malloc_size_of_derive::MallocSizeOf;
 use net_traits::policy_container::PolicyContainer;
 use net_traits::request::{Destination, InsecureRequestsPolicy, Referrer, RequestBody};
+use net_traits::transport::Transport;
 use net_traits::{ReferrerPolicy, ResourceThreads};
 use profile_traits::mem::MemoryReportResult;
 use profile_traits::{mem, time as profile_time};
@@ -122,6 +123,10 @@ pub struct LoadData {
     /// The "creation sandboxing flag set" that this Pipeline should use when it is created.
     /// See <https://html.spec.whatwg.org/multipage/#determining-the-creation-sandboxing-flags>.
     pub creation_sandboxing_flag_set: SandboxingFlagSet,
+    /// The transport layer to use for this request (TCP, Unix socket, etc.)
+    pub transport: Transport,
+    /// For Unix sockets, the path to the socket file
+    pub unix_socket_path: Option<String>,
 }
 
 /// The result of evaluating a javascript scheme url.
@@ -166,7 +171,20 @@ impl LoadData {
             has_trustworthy_ancestor_origin,
             destination: Destination::Document,
             creation_sandboxing_flag_set,
+            transport: Transport::Tcp,
+            unix_socket_path: None,
         }
+    }
+
+    /// Set the transport for this load
+    pub fn with_transport(
+        mut self,
+        transport: Transport,
+        unix_socket_path: Option<String>,
+    ) -> Self {
+        self.transport = transport;
+        self.unix_socket_path = unix_socket_path;
+        self
     }
 
     /// Create a new [`LoadData`] for a completely new top-level `WebView` that isn't created

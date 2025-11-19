@@ -410,6 +410,8 @@ impl Window {
                 state.create_and_focus_toplevel_webview(
                     Url::parse("servo:newtab")
                         .expect("Should be able to unconditionally parse 'servo:newtab' as URL"),
+                    None,
+                    None,
                 );
             })
             .shortcut(CMD_OR_CONTROL, 'Q', || state.servo().start_shutting_down())
@@ -504,8 +506,8 @@ impl WindowPortsMethods for Window {
         let new_outer_size =
             new_outer_size.clamp(MIN_WINDOW_INNER_SIZE + decoration_size, screen_size * 2);
 
-        if outer_size.width == new_outer_size.width as u32 &&
-            outer_size.height == new_outer_size.height as u32
+        if outer_size.width == new_outer_size.width as u32
+            && outer_size.height == new_outer_size.height as u32
         {
             return Some(new_outer_size);
         }

@@ -163,8 +163,8 @@ pub(crate) fn compute_damage_and_repair_style_inner(
     //
     // TODO: If this node has `recollect_box_tree_children` damage, this is unnecessary
     // unless it's entirely above the dirty root.
-    if element_damage != RestyleDamage::reconstruct() &&
-        damage_for_parent.contains(RestyleDamage::RELAYOUT)
+    if element_damage != RestyleDamage::reconstruct()
+        && damage_for_parent.contains(RestyleDamage::RELAYOUT)
     {
         node.clear_fragment_layout_cache();
     }

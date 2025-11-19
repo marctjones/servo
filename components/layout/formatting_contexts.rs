@@ -316,11 +316,11 @@ impl IndependentFormattingContext {
     ) -> CacheableLayoutResult {
         if let Some(cache) = self.base.cached_layout_result.borrow().as_ref() {
             let cache = &**cache;
-            if cache.containing_block_for_children_size.inline ==
-                containing_block_for_children.size.inline &&
-                (cache.containing_block_for_children_size.block ==
-                    containing_block_for_children.size.block ||
-                    !cache.result.depends_on_block_constraints)
+            if cache.containing_block_for_children_size.inline
+                == containing_block_for_children.size.inline
+                && (cache.containing_block_for_children_size.block
+                    == containing_block_for_children.size.block
+                    || !cache.result.depends_on_block_constraints)
             {
                 positioning_context.append(cache.positioning_context.clone());
                 return cache.result.clone();

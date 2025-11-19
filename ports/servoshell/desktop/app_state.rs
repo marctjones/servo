@@ -14,6 +14,7 @@ use servo::base::generic_channel::GenericSender;
 use servo::base::id::WebViewId;
 use servo::config::pref;
 use servo::ipc_channel::ipc::IpcSender;
+use servo::net::transport_url::Transport;
 use servo::webrender_api::units::{DeviceIntPoint, DeviceIntSize};
 use servo::{
     AllowOrDenyRequest, AuthenticationRequest, Cursor, EmbedderControl, EmbedderControlId,
@@ -138,17 +139,32 @@ impl RunningAppState {
         }
     }
 
-    pub(crate) fn create_and_focus_toplevel_webview(self: &Rc<Self>, url: Url) {
-        let webview = self.create_toplevel_webview(url);
+    pub(crate) fn create_and_focus_toplevel_webview(
+        self: &Rc<Self>,
+        url: Url,
+        transport: Option<Transport>,
+        unix_socket_path: Option<String>,
+    ) {
+        let webview = self.create_toplevel_webview(url, transport, unix_socket_path);
         webview.focus_and_raise_to_top(true);
     }
 
-    pub(crate) fn create_toplevel_webview(self: &Rc<Self>, url: Url) -> WebView {
-        let webview = WebViewBuilder::new(self.servo())
+    pub(crate) fn create_toplevel_webview(
+        self: &Rc<Self>,
+        url: Url,
+        transport: Option<Transport>,
+        unix_socket_path: Option<String>,
+    ) -> WebView {
+        let mut builder = WebViewBuilder::new(self.servo())
             .url(url)
             .hidpi_scale_factor(self.inner().window.hidpi_scale_factor())
-            .delegate(self.clone())
-            .build();
+            .delegate(self.clone());
+
+        if let Some(t) = transport {
+            builder = builder.transport(t, unix_socket_path);
+        }
+
+        let webview = builder.build();
 
         webview.notify_theme_change(self.inner().window.theme());
         self.add(webview.clone());
@@ -204,15 +220,15 @@ impl RunningAppState {
 
         // Delegate handlers may have asked us to present or update compositor contents.
         // Currently, egui-file-dialog dialogs need to be constantly redrawn or animations aren't fluid.
-        let need_window_redraw = self.inner().need_repaint ||
-            self.has_active_dialog() ||
-            self.inner().dialog_amount_changed;
+        let need_window_redraw = self.inner().need_repaint
+            || self.has_active_dialog()
+            || self.inner().dialog_amount_changed;
         let need_update = std::mem::replace(&mut self.inner_mut().need_update, false);
 
         self.inner_mut().dialog_amount_changed = false;
 
-        if self.servoshell_preferences().exit_after_stable_image &&
-            self.base().achieved_stable_image.get()
+        if self.servoshell_preferences().exit_after_stable_image
+            && self.base().achieved_stable_image.get()
         {
             self.servo().start_shutting_down();
         }
@@ -425,8 +441,8 @@ impl RunningAppState {
             let _ = sender.send(WebDriverLoadStatus::Blocked);
         };
 
-        if self.servoshell_preferences().headless &&
-            self.servoshell_preferences().webdriver_port.is_none()
+        if self.servoshell_preferences().headless
+            && self.servoshell_preferences().webdriver_port.is_none()
         {
             // TODO: Avoid copying this from the default trait impl?
             // Return the DOM-specified default value for when we **cannot show simple dialogs**.
@@ -544,8 +560,8 @@ impl WebViewDelegate for RunningAppState {
         webview: WebView,
         authentication_request: AuthenticationRequest,
     ) {
-        if self.servoshell_preferences().headless &&
-            self.servoshell_preferences().webdriver_port.is_none()
+        if self.servoshell_preferences().headless
+            && self.servoshell_preferences().webdriver_port.is_none()
         {
             return;
         }
@@ -649,8 +665,8 @@ impl WebViewDelegate for RunningAppState {
     }
 
     fn request_permission(&self, webview: servo::WebView, permission_request: PermissionRequest) {
-        if self.servoshell_preferences().headless &&
-            self.servoshell_preferences().webdriver_port.is_none()
+        if self.servoshell_preferences().headless
+            && self.servoshell_preferences().webdriver_port.is_none()
         {
             permission_request.deny();
             return;
@@ -695,8 +711,8 @@ impl WebViewDelegate for RunningAppState {
     }
 
     fn show_embedder_control(&self, webview: WebView, embedder_control: EmbedderControl) {
-        if self.servoshell_preferences().headless &&
-            self.servoshell_preferences().webdriver_port.is_none()
+        if self.servoshell_preferences().headless
+            && self.servoshell_preferences().webdriver_port.is_none()
         {
             return;
         }
