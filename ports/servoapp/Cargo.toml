@@ -33,7 +33,7 @@ log = { workspace = true }
 env_logger = "0.10"
 
 # Async runtime for process management
-tokio = { workspace = true, features = ["process", "time", "fs"] }
+tokio = { workspace = true, features = ["process", "time", "fs", "sync", "rt-multi-thread", "macros"] }
 
 # Error handling
 thiserror = "1.0"
@@ -41,9 +41,35 @@ thiserror = "1.0"
 # Signal handling
 ctrlc = "3.4"
 
-# For now, we'll build a standalone version
-# Later we'll integrate with servo proper
-# libservo = { path = "../../components/servo" }
+# CLI argument parsing (Phase 4)
+clap = { version = "4.4", features = ["derive"] }
+
+# Environment file loading (Phase 2)
+dotenvy = "0.15"
+
+# HTTP client for health checks (Phase 2)
+hyper = { workspace = true, features = ["client", "http1"] }
+hyper-util = { workspace = true, features = ["client-legacy", "tokio"] }
+http-body-util = { workspace = true }
+hyperlocal = "0.9"
+
+# Native APIs (Phase 3)
+rfd = "0.14"
+notify-rust = "4"
+arboard = "3"
+
+# Servo integration (Phase 1)
+libservo = { path = "../../components/servo" }
+servo_config = { path = "../../components/config" }
+servo_url = { path = "../../components/url" }
+embedder_traits = { path = "../../components/shared/embedder" }
+compositing_traits = { path = "../../components/shared/compositing" }
+webrender_api = { workspace = true }
+surfman = { workspace = true }
+winit = { workspace = true }
+euclid = { workspace = true }
+keyboard-types = { workspace = true }
+raw-window-handle = { workspace = true }
 
 [dev-dependencies]
 tempfile = "3"
