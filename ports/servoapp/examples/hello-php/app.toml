@@ -1,0 +1,37 @@
+# ServoApp Configuration - Hello PHP Demo
+#
+# This example shows how to run a PHP application
+# as a desktop application using Servo and Unix Domain Sockets.
+#
+# Uses PHP-FPM for Unix socket support.
+
+[app]
+name = "Hello PHP"
+version = "1.0.0"
+
+[backend]
+# Command to start PHP-FPM with our configuration
+# This creates a Unix socket that ServoApp can connect to
+command = "php-fpm --nodaemonize --fpm-config fpm.conf"
+
+# Path to the Unix Domain Socket
+socket_path = "/tmp/hello-php.sock"
+
+# Working directory for the backend process
+working_directory = "./backend"
+
+# Timeout in seconds to wait for the backend to start
+startup_timeout = 10
+
+[window]
+width = 800
+height = 600
+title = "Hello PHP"
+resizable = true
+
+[ui]
+# Entry point URL path (relative to socket)
+entry_point = "/index.php"
+
+# Open external links in system browser
+external_links_in_browser = true

@@ -18,6 +18,7 @@ mod image_cache;
 mod resource_thread;
 mod subresource_integrity;
 mod unix_socket_tests;
+mod request_transport_tests;
 use core::convert::Infallible;
 use std::collections::HashMap;
 use std::fs::File;
@@ -143,8 +144,9 @@ fn receive_credential_prompt_msgs(
 fn create_http_state(fc: Option<EmbedderProxy>) -> HttpState {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
-    // Always create Unix client for extended URL spec support
-    let unix_client = Some(create_unix_http_client());
+    // Unix socket support is now handled through TransportUrl and Request.transport
+    // No need for separate client or socket mapping in tests
+    let (unix_client, socket_mapping) = (None, None);
 
     let override_manager = net::connector::CertificateErrorOverrideManager::new();
     HttpState {

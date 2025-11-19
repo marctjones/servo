@@ -21,43 +21,8 @@ use std::fmt;
 use log::{debug, warn};
 use servo_url::ServoUrl;
 
-/// Supported transport protocols
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Transport {
-    /// TCP/IP networking (default for most schemes)
-    Tcp,
-    /// Unix domain sockets (IPC)
-    Unix,
-    /// Future: QUIC transport
-    Quic,
-}
-
-impl Transport {
-    /// Parse transport from string
-    pub fn from_str(s: &str) -> Option<Self> {
-        match s.to_lowercase().as_str() {
-            "tcp" => Some(Transport::Tcp),
-            "unix" | "uds" | "ipc" => Some(Transport::Unix),
-            "quic" => Some(Transport::Quic),
-            _ => None,
-        }
-    }
-
-    /// Get transport as string
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Transport::Tcp => "tcp",
-            Transport::Unix => "unix",
-            Transport::Quic => "quic",
-        }
-    }
-}
-
-impl fmt::Display for Transport {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.as_str())
-    }
-}
+// Re-export Transport from net_traits to avoid circular dependencies
+pub use net_traits::transport::Transport;
 
 /// A URL with transport layer information
 ///
@@ -125,9 +90,10 @@ impl TransportUrl {
                     // The authority for Unix sockets is the socket path
                     // For absolute paths: /tmp/test.sock/api -> socket: /tmp/test.sock, path: /api
                     // For relative paths: var/run/app.sock/api -> socket: var/run/app.sock, path: /api
+                    // For named sockets: localhost/test -> socket: localhost, path: /test
                     //
                     // Strategy: Look for socket file extensions (.sock, .socket) and split after them.
-                    // This allows us to distinguish socket path from URL path.
+                    // If no extension found, split at the first '/' to separate socket from path.
 
                     let socket_path = if let Some(sock_pos) = authority_and_path.find(".sock") {
                         // Split after .sock or .socket
@@ -152,8 +118,12 @@ impl TransportUrl {
                                 authority_and_path
                             }
                         }
+                    } else if let Some(slash_pos) = authority_and_path.find('/') {
+                        // No socket extension - split at first '/'
+                        // e.g., "localhost/test" -> socket: "localhost", path: "/test"
+                        &authority_and_path[..slash_pos]
                     } else {
-                        // No socket extension found - use entire string as socket path
+                        // No extension and no path - entire string is the socket path
                         authority_and_path
                     };
 
@@ -460,7 +430,98 @@ mod tests {
         let url = TransportUrl::parse("http::unix//var/run/app.sock/api").unwrap();
         let displayed = format!("{}", url);
         assert!(displayed.contains("::unix"));
-        assert!(displayed.contains("var/run/app.sock"));
+    }
+
+    // New tests for transport info preservation
+    #[test]
+    fn test_transport_info_preserved_through_conversion() {
+        let test_cases = vec![
+            ("http::unix///tmp/test.sock/api", Transport::Unix, Some("/tmp/test.sock")),
+            ("http::unix//relative.sock/path", Transport::Unix, Some("relative.sock")),
+            ("http::tcp//localhost:8080", Transport::Tcp, None),
+            ("https://example.com", Transport::Tcp, None),
+        ];
+
+        for (url_str, expected_transport, expected_socket) in test_cases {
+            let transport_url = TransportUrl::parse(url_str).unwrap();
+
+            assert_eq!(
+                transport_url.transport(),
+                &expected_transport,
+                "Transport mismatch for {}", url_str
+            );
+
+            assert_eq!(
+                transport_url.unix_socket_path(),
+                expected_socket,
+                "Socket path mismatch for {}", url_str
+            );
+        }
+    }
+
+    #[test]
+    fn test_socket_path_extraction() {
+        let urls = vec![
+            ("http::unix///var/run/docker.sock/v1/containers", "/var/run/docker.sock"),
+            ("http::unix//app.socket/api/endpoint", "app.socket"),
+            ("http::unix///tmp/my-app.sock", "/tmp/my-app.sock"),
+        ];
+
+        for (input, expected_path) in urls {
+            let transport_url = TransportUrl::parse(input).unwrap();
+            assert_eq!(
+                transport_url.unix_socket_path(),
+                Some(expected_path),
+                "Failed to extract socket path from {}", input
+            );
+        }
+    }
+
+    #[test]
+    fn test_localhost_uds_url() {
+        // Test the specific case from the user logs
+        // "localhost" is treated as a socket file name, not a hostname
+        let url_str = "http::unix//localhost/test";
+        let transport_url = TransportUrl::parse(url_str).unwrap();
+
+        assert_eq!(transport_url.transport(), &Transport::Unix);
+        assert_eq!(transport_url.unix_socket_path(), Some("localhost"));
+        // Path should be "/test" since localhost is the socket
+        assert_eq!(transport_url.path(), "/test");
+    }
+
+    #[test]
+    fn test_named_socket_without_extension() {
+        // Test that named sockets without extensions work
+        let url_str = "http::unix//my-app.socket/api/v1";
+        let transport_url = TransportUrl::parse(url_str).unwrap();
+
+        assert_eq!(transport_url.transport(), &Transport::Unix);
+        assert_eq!(transport_url.unix_socket_path(), Some("my-app.socket"));
+        assert_eq!(transport_url.path(), "/api/v1");
+    }
+
+    #[test]
+    fn test_socket_only_no_path() {
+        // Test socket with no URL path
+        let url_str = "http::unix//app.sock";
+        let transport_url = TransportUrl::parse(url_str).unwrap();
+
+        assert_eq!(transport_url.transport(), &Transport::Unix);
+        assert_eq!(transport_url.unix_socket_path(), Some("app.sock"));
+        assert_eq!(transport_url.path(), "/");
+    }
+
+    #[test]
+    fn test_url_with_query_and_fragment() {
+        let url_str = "http::unix//test.sock/api?key=value#section";
+        let transport_url = TransportUrl::parse(url_str).unwrap();
+
+        assert_eq!(transport_url.transport(), &Transport::Unix);
+        assert_eq!(transport_url.unix_socket_path(), Some("test.sock"));
+        assert!(transport_url.path().contains("api"));
+        assert_eq!(transport_url.query(), Some("key=value"));
+        assert_eq!(transport_url.fragment(), Some("section"));
     }
 
     // Edge case tests

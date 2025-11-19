@@ -1,0 +1,35 @@
+# ServoApp Configuration - Hello Flask Demo
+#
+# This is a minimal example showing how to run a Flask app
+# as a desktop application using Servo and Unix Domain Sockets.
+
+[app]
+name = "Hello Flask"
+version = "1.0.0"
+
+[backend]
+# Command to start the backend server
+# Gunicorn will bind to the Unix socket specified below
+command = "gunicorn --bind unix:/tmp/hello-flask.sock --workers 1 app:app"
+
+# Path to the Unix Domain Socket
+socket_path = "/tmp/hello-flask.sock"
+
+# Working directory for the backend process
+working_directory = "./backend"
+
+# Timeout in seconds to wait for the backend to start
+startup_timeout = 10
+
+[window]
+width = 800
+height = 600
+title = "Hello Flask"
+resizable = true
+
+[ui]
+# Entry point URL path (relative to socket)
+entry_point = "/"
+
+# Open external links in system browser
+external_links_in_browser = true

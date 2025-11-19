@@ -5,7 +5,7 @@
 #[cfg(not(any(target_os = "android", target_env = "ohos")))]
 use std::path::{Path, PathBuf};
 
-use servo::net::transport_url::TransportUrl;
+use servo::net::transport_url::{Transport, TransportUrl};
 use servo::net_traits::pub_domains::is_reg_domain;
 use servo::servo_url::ServoUrl;
 
@@ -54,7 +54,9 @@ pub fn get_default_url(
     )]
     if new_url.is_none() {
         if let Some(url_opt) = url_opt {
-            new_url = location_bar_input_to_url(url_opt, &preferences.searchpage);
+            // Extract just the URL, discarding transport info for default URL
+            new_url = location_bar_input_to_url(url_opt, &preferences.searchpage)
+                .map(|(url, _, _)| url);
         }
     }
 
@@ -68,12 +70,20 @@ pub fn get_default_url(
 ///
 /// If this is not a valid URL, try to "fix" it by adding a scheme or if all else fails,
 /// interpret the string as a search term.
-pub(crate) fn location_bar_input_to_url(request: &str, searchpage: &str) -> Option<ServoUrl> {
+///
+/// Returns a tuple of (ServoUrl, Optional<Transport>, Optional<socket_path>)
+pub(crate) fn location_bar_input_to_url(
+    request: &str,
+    searchpage: &str,
+) -> Option<(ServoUrl, Option<Transport>, Option<String>)> {
     let request = request.trim();
 
     // Try TransportUrl first (catches http::unix//, http::tcp//, etc.)
     if let Ok(transport_url) = TransportUrl::parse(request) {
-        return Some(transport_url.into_url());
+        let transport = Some(transport_url.transport().clone());
+        let socket_path = transport_url.unix_socket_path().map(|s| s.to_string());
+        let url = transport_url.into_url();
+        return Some((url, transport, socket_path));
     }
 
     // Fall back to existing URL parsing logic
@@ -82,6 +92,7 @@ pub(crate) fn location_bar_input_to_url(request: &str, searchpage: &str) -> Opti
         .or_else(|| try_as_file(request))
         .or_else(|| try_as_domain(request))
         .or_else(|| try_as_search_page(request, searchpage))
+        .map(|url| (url, None, None))
 }
 
 fn try_as_file(request: &str) -> Option<ServoUrl> {
