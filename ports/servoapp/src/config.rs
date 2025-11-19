@@ -262,6 +262,8 @@ impl AppConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tempfile::NamedTempFile;
+    use std::io::Write;
 
     #[test]
     fn test_parse_minimal_config() {
@@ -356,5 +358,272 @@ mod tests {
 
         let config: AppConfig = toml::from_str(toml).unwrap();
         assert_eq!(config.window_title(), "My App");
+    }
+
+    #[test]
+    fn test_validation_empty_command() {
+        let toml = r#"
+            [app]
+            name = "Test"
+
+            [backend]
+            command = ""
+            socket_path = "/tmp/test.sock"
+        "#;
+
+        let config: AppConfig = toml::from_str(toml).unwrap();
+        let result = config.validate();
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("command"));
+    }
+
+    #[test]
+    fn test_validation_window_width_less_than_min() {
+        let toml = r#"
+            [app]
+            name = "Test"
+
+            [backend]
+            command = "python app.py"
+            socket_path = "/tmp/test.sock"
+
+            [window]
+            width = 300
+            min_width = 400
+        "#;
+
+        let config: AppConfig = toml::from_str(toml).unwrap();
+        let result = config.validate();
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("width"));
+    }
+
+    #[test]
+    fn test_validation_window_height_less_than_min() {
+        let toml = r#"
+            [app]
+            name = "Test"
+
+            [backend]
+            command = "python app.py"
+            socket_path = "/tmp/test.sock"
+
+            [window]
+            height = 200
+            min_height = 400
+        "#;
+
+        let config: AppConfig = toml::from_str(toml).unwrap();
+        let result = config.validate();
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("height"));
+    }
+
+    #[test]
+    fn test_from_file() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(file, r#"
+            [app]
+            name = "File Test"
+
+            [backend]
+            command = "python app.py"
+            socket_path = "/tmp/test.sock"
+        "#).unwrap();
+
+        let config = AppConfig::from_file(file.path()).unwrap();
+        assert_eq!(config.app.name, "File Test");
+    }
+
+    #[test]
+    fn test_from_file_not_found() {
+        let result = AppConfig::from_file("/nonexistent/path/config.toml");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_from_file_invalid_toml() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(file, "this is not valid toml {{{{").unwrap();
+
+        let result = AppConfig::from_file(file.path());
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_default_values() {
+        let toml = r#"
+            [app]
+            name = "Test"
+
+            [backend]
+            command = "python app.py"
+            socket_path = "/tmp/test.sock"
+        "#;
+
+        let config: AppConfig = toml::from_str(toml).unwrap();
+
+        // App defaults
+        assert_eq!(config.app.version, "0.0.1");
+        assert_eq!(config.app.description, "");
+
+        // Backend defaults
+        assert!(config.backend.auto_restart);
+        assert_eq!(config.backend.health_check_endpoint, "/health");
+        assert_eq!(config.backend.health_check_interval, 30);
+        assert_eq!(config.backend.startup_timeout, 10);
+
+        // Window defaults
+        assert_eq!(config.window.width, 1024);
+        assert_eq!(config.window.height, 768);
+        assert_eq!(config.window.min_width, 400);
+        assert_eq!(config.window.min_height, 400);
+        assert!(config.window.resizable);
+        assert!(!config.window.frameless);
+        assert!(!config.window.always_on_top);
+
+        // UI defaults
+        assert_eq!(config.ui.entry_point, "/");
+        assert_eq!(config.ui.external_links, "system_browser");
+        assert!(!config.ui.dev_tools);
+    }
+
+    #[test]
+    fn test_backend_url_root_entry_point() {
+        let toml = r#"
+            [app]
+            name = "Test"
+
+            [backend]
+            command = "python app.py"
+            socket_path = "/tmp/test.sock"
+        "#;
+
+        let config: AppConfig = toml::from_str(toml).unwrap();
+        assert_eq!(config.backend_url(), "http::unix///tmp/test.sock/");
+    }
+
+    #[test]
+    fn test_backend_url_nested_entry_point() {
+        let toml = r#"
+            [app]
+            name = "Test"
+
+            [backend]
+            command = "python app.py"
+            socket_path = "/var/run/myapp.sock"
+
+            [ui]
+            entry_point = "/api/v1/dashboard"
+        "#;
+
+        let config: AppConfig = toml::from_str(toml).unwrap();
+        assert_eq!(config.backend_url(), "http::unix///var/run/myapp.sock/api/v1/dashboard");
+    }
+
+    #[test]
+    fn test_window_title_explicit() {
+        let toml = r#"
+            [app]
+            name = "My App"
+
+            [backend]
+            command = "python app.py"
+            socket_path = "/tmp/test.sock"
+
+            [window]
+            title = "Custom Title"
+        "#;
+
+        let config: AppConfig = toml::from_str(toml).unwrap();
+        assert_eq!(config.window_title(), "Custom Title");
+    }
+
+    #[test]
+    fn test_ui_config_dev_tools() {
+        let toml = r#"
+            [app]
+            name = "Test"
+
+            [backend]
+            command = "python app.py"
+            socket_path = "/tmp/test.sock"
+
+            [ui]
+            dev_tools = true
+        "#;
+
+        let config: AppConfig = toml::from_str(toml).unwrap();
+        assert!(config.ui.dev_tools);
+    }
+
+    #[test]
+    fn test_window_config_frameless() {
+        let toml = r#"
+            [app]
+            name = "Test"
+
+            [backend]
+            command = "python app.py"
+            socket_path = "/tmp/test.sock"
+
+            [window]
+            frameless = true
+            always_on_top = true
+        "#;
+
+        let config: AppConfig = toml::from_str(toml).unwrap();
+        assert!(config.window.frameless);
+        assert!(config.window.always_on_top);
+    }
+
+    #[test]
+    fn test_app_info_with_id() {
+        let toml = r#"
+            [app]
+            name = "Test"
+            id = "com.example.test"
+
+            [backend]
+            command = "python app.py"
+            socket_path = "/tmp/test.sock"
+        "#;
+
+        let config: AppConfig = toml::from_str(toml).unwrap();
+        assert_eq!(config.app.id, Some("com.example.test".to_string()));
+    }
+
+    #[test]
+    fn test_backend_config_env_file() {
+        let toml = r#"
+            [app]
+            name = "Test"
+
+            [backend]
+            command = "python app.py"
+            socket_path = "/tmp/test.sock"
+            env_file = ".env"
+        "#;
+
+        let config: AppConfig = toml::from_str(toml).unwrap();
+        assert_eq!(config.backend.env_file, Some(".env".to_string()));
+    }
+
+    #[test]
+    fn test_window_config_icon() {
+        let toml = r#"
+            [app]
+            name = "Test"
+
+            [backend]
+            command = "python app.py"
+            socket_path = "/tmp/test.sock"
+
+            [window]
+            icon = "assets/icon.png"
+        "#;
+
+        let config: AppConfig = toml::from_str(toml).unwrap();
+        assert_eq!(config.window.icon, Some("assets/icon.png".to_string()));
     }
 }

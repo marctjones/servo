@@ -278,4 +278,159 @@ mod tests {
             Path::new("/tmp/test-servoapp.sock")
         );
     }
+
+    #[test]
+    fn test_pid() {
+        let config = test_config();
+        let mut process = BackendProcess::spawn(&config).unwrap();
+
+        // PID should be non-zero
+        assert!(process.pid() > 0);
+
+        process.kill().unwrap();
+    }
+
+    #[test]
+    fn test_kill_process() {
+        let config = test_config();
+        let mut process = BackendProcess::spawn(&config).unwrap();
+
+        assert!(process.is_running());
+        process.kill().unwrap();
+        assert!(!process.is_running());
+    }
+
+    #[test]
+    fn test_nonexistent_command() {
+        let mut config = test_config();
+        config.command = "/nonexistent/command/that/does/not/exist".to_string();
+
+        let result = BackendProcess::spawn(&config);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_command_with_args() {
+        let mut config = test_config();
+        config.command = "sleep 1".to_string();
+
+        let mut process = BackendProcess::spawn(&config).unwrap();
+        assert!(process.is_running());
+        process.kill().unwrap();
+    }
+
+    #[test]
+    fn test_wait_for_socket_timeout() {
+        let mut config = test_config();
+        config.command = "sleep 60".to_string();
+        config.socket_path = "/tmp/test-socket-timeout.sock".to_string();
+
+        let process = BackendProcess::spawn(&config).unwrap();
+
+        // Socket will never be created, should timeout
+        let result = process.wait_for_socket(Duration::from_millis(100));
+        assert!(result.is_err());
+        match result {
+            Err(ProcessError::SocketTimeout) => {}
+            _ => panic!("Expected SocketTimeout error"),
+        }
+    }
+
+    #[test]
+    fn test_socket_cleanup_on_spawn() {
+        let mut config = test_config();
+        config.socket_path = "/tmp/test-cleanup.sock".to_string();
+
+        // Create a fake socket file
+        std::fs::write(&config.socket_path, "fake").unwrap();
+        assert!(Path::new(&config.socket_path).exists());
+
+        // Spawn should clean it up
+        let mut process = BackendProcess::spawn(&config).unwrap();
+        assert!(!Path::new(&config.socket_path).exists());
+
+        process.kill().unwrap();
+    }
+
+    #[test]
+    fn test_working_directory() {
+        let mut config = test_config();
+        config.command = "pwd".to_string();
+        config.working_directory = Some("/tmp".to_string());
+
+        let mut process = BackendProcess::spawn(&config).unwrap();
+        // Process should start successfully in /tmp
+        // We can't easily verify the working directory, but spawn should work
+        process.kill().unwrap();
+    }
+
+    #[test]
+    fn test_process_exits_quickly() {
+        let mut config = test_config();
+        config.command = "true".to_string(); // Exits immediately
+
+        let mut process = BackendProcess::spawn(&config).unwrap();
+
+        // Give it a moment to exit
+        std::thread::sleep(Duration::from_millis(50));
+
+        // Process should no longer be running
+        assert!(!process.is_running());
+    }
+
+    #[test]
+    fn test_multiple_processes() {
+        let mut config1 = test_config();
+        config1.socket_path = "/tmp/test-multi-1.sock".to_string();
+
+        let mut config2 = test_config();
+        config2.socket_path = "/tmp/test-multi-2.sock".to_string();
+
+        let mut process1 = BackendProcess::spawn(&config1).unwrap();
+        let mut process2 = BackendProcess::spawn(&config2).unwrap();
+
+        assert!(process1.is_running());
+        assert!(process2.is_running());
+        assert_ne!(process1.pid(), process2.pid());
+
+        process1.kill().unwrap();
+        process2.kill().unwrap();
+    }
+
+    #[test]
+    fn test_complex_command() {
+        let mut config = test_config();
+        // Command with multiple arguments
+        config.command = "echo hello world".to_string();
+
+        let mut process = BackendProcess::spawn(&config).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+
+        // Should have completed
+        assert!(!process.is_running());
+    }
+
+    #[test]
+    fn test_kill_already_dead_process() {
+        let mut config = test_config();
+        config.command = "true".to_string(); // Exits immediately
+
+        let mut process = BackendProcess::spawn(&config).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+
+        // Process already exited, kill should still succeed
+        let result = process.kill();
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_socket_path_with_directories() {
+        let mut config = test_config();
+        config.socket_path = "/tmp/nested/path/test.sock".to_string();
+
+        // This should fail because nested dirs don't exist
+        // but spawn will succeed - the socket just won't be created
+        let mut process = BackendProcess::spawn(&config).unwrap();
+        process.kill().unwrap();
+    }
 }
