@@ -149,8 +149,9 @@ impl TransportUrl {
             // - authority = /tmp/app.sock (the socket path)
             // - path = /api (the HTTP request path)
             //
-            // We use a placeholder hostname "uds" in the reconstructed URL
-            // The actual socket path is stored in the unix_socket_path field
+            // Implementation note: ServoUrl requires a valid hostname, so we use
+            // "localhost" as a semantic placeholder (Unix sockets ARE local connections).
+            // The actual socket path is stored in the unix_socket_path field.
 
             // Extract the URL path portion (everything after the socket path)
             let url_path = if let Some(ref socket_path) = unix_socket_path {
@@ -165,7 +166,7 @@ impl TransportUrl {
                 "/"
             };
 
-            format!("{}://uds{}", final_scheme, url_path)
+            format!("{}://localhost{}", final_scheme, url_path)
         } else {
             // For TCP and other transports, use standard URL format
             format!("{}://{}", final_scheme, authority_and_path)

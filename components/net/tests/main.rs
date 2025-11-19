@@ -41,7 +41,7 @@ use hyper::service::service_fn;
 use hyper::{Request as HyperRequest, Response as HyperResponse};
 use hyper_util::rt::tokio::TokioIo;
 use net::async_runtime::{init_async_runtime, spawn_blocking_task, spawn_task};
-use net::connector::{CACertificates, create_http_client, create_tls_config};
+use net::connector::{CACertificates, create_http_client, create_tls_config, create_unix_http_client};
 use net::fetch::cors_cache::CorsCache;
 use net::fetch::methods::{self, FetchContext};
 use net::filemanager_thread::FileManager;
@@ -162,10 +162,8 @@ fn create_http_state(fc: Option<EmbedderProxy>) -> HttpState {
                 false, /* ignore_certificate_errors */
                 override_manager.clone(),
             ),
-            net::connector::ConnectorMode::Tcp,
         ),
         unix_client,
-        socket_mapping,
         override_manager,
         embedder_proxy: Mutex::new(fc.unwrap_or_else(|| create_embedder_proxy())),
     }
