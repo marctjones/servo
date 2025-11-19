@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "components/xpath",
     "ports/servoshell",
+    "ports/servoapp",
     "tests/unit/*",
 ]
 default-members = ["ports/servoshell"]

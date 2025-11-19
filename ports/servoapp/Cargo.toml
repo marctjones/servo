@@ -1,0 +1,49 @@
+[package]
+name = "servoapp"
+version = "0.1.0"
+authors.workspace = true
+license.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+description = "Language-agnostic desktop application framework using Servo"
+
+[lib]
+name = "servoapp"
+path = "src/lib.rs"
+bench = false
+
+[[bin]]
+name = "servoapp"
+path = "src/main.rs"
+bench = false
+
+[features]
+default = ["max_log_level"]
+max_log_level = ["log/release_max_level_info"]
+
+[dependencies]
+# Config parsing
+toml = "0.8"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Logging
+log = { workspace = true }
+env_logger = "0.10"
+
+# Async runtime for process management
+tokio = { workspace = true, features = ["process", "time", "fs"] }
+
+# Error handling
+thiserror = "1.0"
+
+# Signal handling
+ctrlc = "3.4"
+
+# For now, we'll build a standalone version
+# Later we'll integrate with servo proper
+# libservo = { path = "../../components/servo" }
+
+[dev-dependencies]
+tempfile = "3"
