@@ -47,6 +47,7 @@ pub struct App {
     waker: Box<dyn EventLoopWaker>,
     proxy: Option<EventLoopProxy>,
     initial_url: ServoUrl,
+    initial_url_string: String,
     initial_transport: Option<servo::net::transport_url::Transport>,
     initial_socket_path: Option<String>,
     t_start: Instant,
@@ -76,6 +77,12 @@ impl App {
         servo_shell_preferences: ServoShellPreferences,
         events_loop: &EventsLoop,
     ) -> Self {
+        // Get the original URL string for display in address bar
+        let initial_url_string = servo_shell_preferences
+            .url
+            .clone()
+            .unwrap_or_else(|| servo_shell_preferences.homepage.clone());
+
         let (initial_url, initial_transport, initial_socket_path) = get_default_url(
             servo_shell_preferences.url.as_deref(),
             env::current_dir().unwrap(),
@@ -94,6 +101,7 @@ impl App {
             waker: events_loop.create_event_loop_waker(),
             proxy: events_loop.event_loop_proxy(),
             initial_url: initial_url.clone(),
+            initial_url_string,
             initial_transport,
             initial_socket_path,
             t_start: t,
@@ -115,7 +123,7 @@ impl App {
                     &window,
                     event_loop,
                     proxy,
-                    self.initial_url.clone(),
+                    self.initial_url_string.clone(),
                     &self.servoshell_preferences,
                 ));
                 Rc::new(window)

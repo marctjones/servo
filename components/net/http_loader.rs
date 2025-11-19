@@ -2191,12 +2191,24 @@ async fn http_network_fetch(
                         .boxed()
                 };
 
-                // Build the HTTP request
-                let hyper_request = match HyperRequest::builder()
+                // Build the HTTP request with headers
+                let mut builder = HyperRequest::builder()
                     .method(&request.method)
-                    .uri(unix_uri)
-                    .body(request_body)
-                {
+                    .uri(unix_uri);
+
+                // Copy headers from the original request
+                // This is critical for HTTP protocol compliance (Host, Accept, etc.)
+                for (name, value) in request.headers.iter() {
+                    builder = builder.header(name, value);
+                }
+
+                // Ensure Host header is set (required by HTTP/1.1)
+                // For Unix sockets, use "localhost" as the virtual host
+                if !request.headers.contains_key(header::HOST) {
+                    builder = builder.header(header::HOST, "localhost");
+                }
+
+                let hyper_request = match builder.body(request_body) {
                     Ok(req) => req,
                     Err(e) => {
                         warn!("Failed to build Unix socket request: {}", e);

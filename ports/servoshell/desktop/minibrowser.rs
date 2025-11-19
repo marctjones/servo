@@ -112,7 +112,7 @@ impl Minibrowser {
         window: &ServoWindow,
         event_loop: &ActiveEventLoop,
         event_loop_proxy: EventLoopProxy,
-        initial_url: ServoUrl,
+        initial_url_string: String,
         preferences: &ServoShellPreferences,
     ) -> Self {
         let rendering_context = window.offscreen_rendering_context();
@@ -160,7 +160,7 @@ impl Minibrowser {
             toolbar_height: Default::default(),
             last_update: Instant::now(),
             last_mouse_position: None,
-            location: initial_url.to_string(),
+            location: initial_url_string,
             location_dirty: false,
             load_status: LoadStatus::Complete,
             status_text: None,
@@ -537,6 +537,33 @@ impl Minibrowser {
             .and_then(|webview| Some(webview.url()?.to_string()));
         match current_url_string {
             Some(location) if location != self.location => {
+                // Don't overwrite transport URL syntax with normalized localhost URL
+                // Transport URLs like "http::unix///tmp/test.sock/" get normalized to
+                // "http://localhost/" in the webview, but we want to preserve the original
+                if self.location.contains("::unix") || self.location.contains("::tcp") {
+                    // Check if this is just a normalization (same path, localhost host)
+                    if let Ok(loc_url) = url::Url::parse(&location) {
+                        if loc_url.host_str() == Some("localhost") {
+                            // Extract path from current location to compare
+                            // The transport URL format is: scheme::transport//socket_path/url_path
+                            if let Some(path_start) = self.location.rfind(".sock") {
+                                let after_sock = &self.location[path_start + 5..];
+                                let current_path = if after_sock.is_empty() || after_sock == "/" {
+                                    "/"
+                                } else {
+                                    after_sock
+                                };
+                                if loc_url.path() == current_path {
+                                    // Same path, just normalized - keep transport URL
+                                    return false;
+                                }
+                            } else if loc_url.path() == "/" {
+                                // No .sock extension but path is root - likely same page
+                                return false;
+                            }
+                        }
+                    }
+                }
                 self.location = location.to_owned();
                 true
             },
