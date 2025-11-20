@@ -16,10 +16,13 @@ pub mod geometry;
 mod headed_window;
 mod headless_window;
 mod keyutils;
+pub mod menu_bar;
 mod minibrowser;
 mod protocols;
 mod theme;
 mod tracing;
+pub mod transport_manager;
+pub mod url_filter;
 #[cfg(feature = "webxr")]
 mod webxr;
 mod window_trait;
