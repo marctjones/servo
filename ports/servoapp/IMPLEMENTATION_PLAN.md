@@ -285,15 +285,17 @@ impl UrlFilter {
 **Menu Structure**:
 ```
 Transport
-├── ✓ TCP/IP          (default, always enabled)
-├──   QUIC/HTTP3      (toggle)
+├──   TCP/IP          (toggle, default enabled)
+├──   Unix Sockets    (toggle, enabled on Unix)
 ├── ─────────────
-├──   Tor Network     (toggle)
-├──   I2P Network     (toggle)
-├── ─────────────
-├──   SSH Tunnel      (toggle, opens config dialog)
-└──   Gemini Protocol (toggle)
+├──   QUIC/HTTP3      (not yet available)
+├──   Tor Network     (not yet available)
+├──   I2P Network     (not yet available)
+├──   SSH Tunnel      (not yet available)
+└──   Gemini Protocol (not yet available)
 ```
+
+**Note**: All implemented transports (TCP, Unix) can be toggled on/off. Future protocols will become toggleable once implemented.
 
 **Implementation**:
 ```rust
@@ -395,16 +397,16 @@ ServoApp does NOT need transport controls - it only uses UDS.
 
 ### For ServoIPC
 
-| Transport | Priority | Effort | Use Case |
-|-----------|----------|--------|----------|
-| **TCP/IP** | Always On | Existing | Standard web |
-| **Unix Sockets** | P2 | Existing | Local IPC |
-| **QUIC/HTTP3** | P1 | 4 | Modern web, performance |
-| **Tor** | P2 | 4 | Privacy, .onion sites |
-| **I2P** | P3 | 4 | Deep privacy |
-| **SSH** | P3 | 3 | Tunneled access |
-| **Gemini** | P4 | 3 | Alternative web |
-| **WebTransport** | P3 | 4 | Real-time apps |
+| Transport | Priority | Effort | Use Case | Status |
+|-----------|----------|--------|----------|--------|
+| **TCP/IP** | P1 | Existing | Standard web | Implemented, toggleable |
+| **Unix Sockets** | P1 | Existing | Local IPC | Implemented, toggleable |
+| **QUIC/HTTP3** | P3 | 4 | Modern web, performance | Not yet available |
+| **Tor** | P2 | 4 | Privacy, .onion sites | Not yet available |
+| **I2P** | P3 | 4 | Deep privacy | Not yet available |
+| **SSH** | P3 | 3 | Tunneled access | Not yet available |
+| **Gemini** | P4 | 3 | Alternative web | Not yet available |
+| **WebTransport** | P3 | 4 | Real-time apps | Not yet available |
 
 ---
 

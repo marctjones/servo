@@ -7,17 +7,25 @@
 
 ## Overview
 
-ServoIPC is a full-featured web browser with transport protocol controls, built on top of the existing servoshell infrastructure. This document provides detailed technical implementation plans for the five P1 (Critical) features:
+ServoIPC is a full-featured web browser with transport protocol controls, built on top of the existing servoshell infrastructure. This document provides detailed technical implementation plans for the four P1 (Critical) features:
 
-1. **SI-P1-1**: Domain/URL Filtering (3 days)
-2. **SI-P1-2**: Transport Toggle Menu (3 days)
-3. **SI-P1-3**: Full Menu Bar (3 days)
-4. **SI-P1-4**: QUIC/HTTP3 Transport (2-3 weeks)
-5. **SI-P1-5**: Tabs (Already Implemented - Enhancement Only)
+1. **SI-P1-1**: Domain/URL Filtering (3 days) - **IMPLEMENTED**
+2. **SI-P1-2**: Transport Toggle Menu (3 days) - **IMPLEMENTED**
+3. **SI-P1-3**: Full Menu Bar (3 days) - **IMPLEMENTED**
+4. **SI-P1-4**: Tabs (Already Implemented - Enhancement Only)
 
-**Total Effort**: 4-5 weeks
+**Note**: QUIC/HTTP3 Transport has been deprioritized to P3 for future implementation.
 
-**Recommended Order**: SI-P1-5 → SI-P1-1 → SI-P1-2 → SI-P1-3 → SI-P1-4
+**Total Effort for P1**: ~2 weeks
+
+**Recommended Order**: SI-P1-4 (Tabs) → SI-P1-1 → SI-P1-2 → SI-P1-3
+
+### Implementation Status
+
+The following modules have been implemented in `ports/servoshell/desktop/`:
+- `url_filter.rs` - Complete URL filtering with glob patterns
+- `transport_manager.rs` - Transport toggle management (TCP/Unix implemented, all toggleable)
+- `menu_bar.rs` - Full menu bar with all standard menus
 
 ---
 
@@ -419,7 +427,7 @@ use serde::{Deserialize, Serialize};
 /// Available transport protocols
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TransportProtocol {
-    /// Standard TCP/IP (always enabled)
+    /// Standard TCP/IP (toggleable)
     Tcp,
     /// Unix Domain Sockets
     Unix,
@@ -507,7 +515,7 @@ impl TransportManager {
     pub fn new() -> Self {
         let mut states = HashMap::new();
 
-        // TCP always enabled and available
+        // TCP starts enabled and available (can be toggled off)
         states.insert(TransportProtocol::Tcp, TransportState {
             enabled: true,
             available: true,
@@ -653,15 +661,8 @@ fn show_transport_menu(
                 // Show grayed out for unimplemented
                 ui.add_enabled(false, egui::Button::new(format!("  {}", label)))
                     .on_disabled_hover_text(format!("{} - not yet implemented", protocol.description()));
-            } else if !protocol.can_disable() {
-                // TCP always enabled with checkmark
-                ui.horizontal(|ui| {
-                    ui.label("✓");
-                    ui.add_enabled(false, egui::Button::new(label))
-                        .on_hover_text(protocol.description());
-                });
             } else {
-                // Toggleable transport
+                // All implemented transports are toggleable
                 let mut enabled = state.enabled;
                 if ui.checkbox(&mut enabled, label)
                     .on_hover_text(protocol.description())
