@@ -8,6 +8,9 @@ use serde::Deserialize;
 use std::path::Path;
 use thiserror::Error;
 
+// Re-export dotenvy for env file loading
+pub use dotenvy;
+
 #[derive(Error, Debug)]
 pub enum ConfigError {
     #[error("Failed to read config file: {0}")]
@@ -207,6 +210,24 @@ impl AppConfig {
         let config: AppConfig = toml::from_str(&content)?;
         config.validate()?;
         Ok(config)
+    }
+
+    /// Load environment variables from the configured env file
+    pub fn load_env_file(&self) -> Result<(), ConfigError> {
+        if let Some(ref env_file) = self.backend.env_file {
+            let env_path = if let Some(ref work_dir) = self.backend.working_directory {
+                std::path::Path::new(work_dir).join(env_file)
+            } else {
+                std::path::PathBuf::from(env_file)
+            };
+
+            if env_path.exists() {
+                dotenvy::from_path(&env_path).map_err(|e| {
+                    ConfigError::Validation(format!("Failed to load env file: {}", e))
+                })?;
+            }
+        }
+        Ok(())
     }
 
     /// Validate the configuration

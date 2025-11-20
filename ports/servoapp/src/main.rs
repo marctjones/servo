@@ -4,53 +4,117 @@
 
 //! ServoApp entry point
 //!
-//! Usage:
-//!   servoapp [CONFIG_FILE]
+//! A language-agnostic desktop application framework using Servo + Unix Domain Sockets.
 //!
-//! If CONFIG_FILE is not specified, defaults to "app.toml" in current directory.
+//! Usage:
+//!   servoapp [OPTIONS] [CONFIG_FILE]
+//!
+//! Examples:
+//!   servoapp                    # Uses app.toml in current directory
+//!   servoapp myapp.toml         # Uses specified config file
+//!   servoapp --dev app.toml     # Enable developer tools
+//!   servoapp --width 1200 --height 800 app.toml  # Override window size
 
-use log::{error, info};
+use clap::Parser;
+use log::{error, info, warn};
 use servoapp::{AppConfig, BackendProcess};
-use std::env;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::Mutex;
+
+/// ServoApp - Language-agnostic desktop application framework
+#[derive(Parser, Debug)]
+#[command(name = "servoapp")]
+#[command(version)]
+#[command(about = "Run desktop apps with Servo browser engine")]
+#[command(long_about = r#"
+ServoApp allows you to build desktop applications using any backend
+language (Python, PHP, Go, Ruby, etc.) with Servo as the rendering engine.
+
+The backend serves HTML/CSS/JS over a Unix Domain Socket, and Servo
+displays it in a native window without browser chrome.
+
+EXAMPLES:
+    servoapp                         Run with app.toml in current directory
+    servoapp myapp.toml              Run with specified config
+    servoapp --dev app.toml          Enable developer tools
+    servoapp --width 1200 app.toml   Override window width
+"#)]
+struct Cli {
+    /// Path to app.toml configuration file
+    #[arg(default_value = "app.toml")]
+    config: PathBuf,
+
+    /// Enable developer tools
+    #[arg(short, long)]
+    dev: bool,
+
+    /// Override window width
+    #[arg(long)]
+    width: Option<u32>,
+
+    /// Override window height
+    #[arg(long)]
+    height: Option<u32>,
+
+    /// Skip health checks
+    #[arg(long)]
+    no_health_check: bool,
+
+    /// Verbose output
+    #[arg(short, long)]
+    verbose: bool,
+}
 
 fn main() {
+    // Parse command line arguments
+    let cli = Cli::parse();
+
     // Initialize logging
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"))
+    let log_level = if cli.verbose { "debug" } else { "info" };
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(log_level))
         .format_timestamp(None)
         .init();
 
-    // Parse command line arguments
-    let args: Vec<String> = env::args().collect();
-    let config_path = if args.len() > 1 {
-        PathBuf::from(&args[1])
-    } else {
-        PathBuf::from("app.toml")
-    };
-
     // Run the application
-    if let Err(e) = run(config_path) {
+    if let Err(e) = run(cli) {
         error!("Application error: {}", e);
         std::process::exit(1);
     }
 }
 
-fn run(config_path: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
+fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     // Check if config file exists
-    if !config_path.exists() {
-        return Err(format!("Config file not found: {}", config_path.display()).into());
+    if !cli.config.exists() {
+        return Err(format!("Config file not found: {}", cli.config.display()).into());
     }
 
-    info!("Loading config from: {}", config_path.display());
+    info!("Loading config from: {}", cli.config.display());
 
     // Parse configuration
-    let config = AppConfig::from_file(&config_path)?;
+    let mut config = AppConfig::from_file(&cli.config)?;
+
+    // Apply CLI overrides
+    if let Some(width) = cli.width {
+        config.window.width = width;
+    }
+    if let Some(height) = cli.height {
+        config.window.height = height;
+    }
+    if cli.dev {
+        config.ui.dev_tools = true;
+    }
 
     info!("=================================");
     info!("  ServoApp - {}", config.app.name);
     info!("  Version: {}", config.app.version);
     info!("=================================");
+
+    // Load environment file if configured
+    if let Err(e) = config.load_env_file() {
+        warn!("Failed to load env file: {}", e);
+    }
 
     // Start backend process
     info!("Starting backend: {}", config.backend.command);
@@ -66,46 +130,39 @@ fn run(config_path: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     let url = config.backend_url();
     info!("Application URL: {}", url);
 
-    // For now, just print instructions
-    // In the full implementation, we would launch a Servo window here
-    println!();
-    println!("=================================");
-    println!("  {} is running!", config.app.name);
-    println!("=================================");
-    println!();
-    println!("Backend PID: {}", backend.pid());
-    println!("Socket: {}", backend.socket_path().display());
-    println!("URL: {}", url);
-    println!();
-    println!("To test with Servo browser:");
-    println!("  ./target/debug/servo \"{}\"", url);
-    println!();
-    println!("To test with curl:");
-    println!(
-        "  curl --unix-socket {} http://localhost{}",
-        config.backend.socket_path, config.ui.entry_point
-    );
-    println!();
-    println!("Press Ctrl+C to stop...");
-    println!();
+    // Set up signal handler for clean shutdown
+    let backend_for_signal = Arc::new(std::sync::Mutex::new(Some(backend)));
+    let backend_clone = backend_for_signal.clone();
 
-    // Wait for Ctrl+C
-    let (tx, rx) = std::sync::mpsc::channel();
     ctrlc::set_handler(move || {
-        let _ = tx.send(());
+        info!("Received Ctrl+C, shutting down...");
+        if let Some(mut backend) = backend_clone.lock().unwrap().take() {
+            let _ = backend.kill();
+        }
+        std::process::exit(0);
     })
     .expect("Error setting Ctrl+C handler");
 
-    // Wait for signal
-    rx.recv().ok();
+    // Run the Servo window
+    info!("Launching Servo window...");
 
-    println!();
+    // Run the window event loop
+    let result = servoapp::window::run(config);
+
+    // Clean up backend
     info!("Shutting down...");
+    if let Some(mut backend) = backend_for_signal.lock().unwrap().take() {
+        backend.kill()?;
+    }
 
-    // Kill backend (happens automatically in Drop, but let's be explicit)
-    backend.kill()?;
-
-    info!("Goodbye!");
-
-    Ok(())
+    match result {
+        Ok(()) => {
+            info!("Goodbye!");
+            Ok(())
+        }
+        Err(e) => {
+            error!("Window error: {}", e);
+            Err(e.into())
+        }
+    }
 }
