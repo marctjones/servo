@@ -103,8 +103,8 @@ This plan covers two distinct applications:
 | **Domain/URL Filtering** | 3 | Medium | CRITICAL | HIGH | **P1** | User specifically requested |
 | **Transport Toggle Menu** | 3 | Medium | CRITICAL | HIGH | **P1** | Core ServoIPC feature |
 | **Menu Bar (full)** | 3 | Medium | HIGH | HIGH | **P1** | Navigation, View, Transport menus |
-| **QUIC/HTTP3 Transport** | 4 | Hard | HIGH | HIGH | **P1** | Modern web requirement |
 | **Tabs** | 4 | Hard | HIGH | CRITICAL | **P1** | Essential for daily use |
+| **QUIC/HTTP3 Transport** | 4 | Hard | HIGH | MEDIUM | **P3** | Future enhancement |
 | **Bookmarks** | 3 | Medium | HIGH | HIGH | **P2** | Daily driver essential |
 | **Browser History** | 3 | Medium | HIGH | HIGH | **P2** | Daily driver essential |
 | **Address Bar (editable)** | 3 | Medium | HIGH | CRITICAL | **P2** | Navigate to URLs |
@@ -123,9 +123,9 @@ This plan covers two distinct applications:
 | **Extensions** | 5 | V.Hard | LOW | MEDIUM | **P4** | Plugin system |
 
 **ServoIPC Summary**:
-- P1 (Critical): 5 features - ~17 days effort
+- P1 (Critical): 4 features - ~13 days effort
 - P2 (High): 6 features - ~18 days effort
-- P3 (Medium): 7 features - ~21 days effort
+- P3 (Medium): 8 features - ~25 days effort (includes deprioritized QUIC)
 
 ---
 
@@ -483,14 +483,14 @@ enabled = false
 | 2 | SA-P1-3 (External Links), SA-P1-4 (Tests) | 4 days |
 | 3 | SA-P2 features (Home, Navigation, DevTools) | 7 days |
 
-### ServoIPC (Total: ~8 weeks)
+### ServoIPC (Total: ~6 weeks for P1+P2)
 
 | Week | Features | Effort |
 |------|----------|--------|
 | 1-2 | SI-P1-1 (URL Filter), SI-P1-2 (Transport Menu) | 10 days |
-| 3-4 | SI-P1-3 (Menu Bar), SI-P1-5 (Tabs) | 14 days |
-| 5-6 | SI-P1-4 (QUIC), SI-P2 (Bookmarks, History) | 14 days |
-| 7-8 | SI-P2 (Downloads, Address Bar, Tor) | 14 days |
+| 3-4 | SI-P1-3 (Menu Bar), SI-P1-4 (Tabs) | 14 days |
+| 5-6 | SI-P2 (Bookmarks, History, Downloads, Address Bar) | 12 days |
+| Future | SI-P3 (QUIC, Tor, I2P, WebTransport) | TBD |
 
 ---
 
@@ -504,8 +504,8 @@ enabled = false
 
 ### ServoIPC MVP Complete When:
 - [ ] Can set domain allowlist and block others
-- [ ] Transport toggle menu works
-- [ ] QUIC connections succeed
+- [ ] Transport toggle menu works (TCP/Unix currently implemented)
+- [ ] Full menu bar with all menus functional
 - [ ] Tabs work (create, close, switch)
 - [ ] Bookmarks can be saved and loaded
 
