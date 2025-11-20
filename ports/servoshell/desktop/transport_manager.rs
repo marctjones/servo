@@ -57,14 +57,15 @@ impl TransportProtocol {
     }
 
     /// Whether this transport can be disabled
+    /// All implemented transports can be toggled on/off
     pub fn can_disable(&self) -> bool {
-        !matches!(self, Self::Tcp)
+        true
     }
 
     /// Description for tooltips
     pub fn description(&self) -> &'static str {
         match self {
-            Self::Tcp => "Standard internet connection (always enabled)",
+            Self::Tcp => "Standard internet connection",
             Self::Unix => "Local inter-process communication via filesystem sockets",
             Self::Quic => "Fast, modern UDP-based protocol with built-in encryption",
             Self::Tor => "Anonymous routing through the onion network",
@@ -179,10 +180,6 @@ impl TransportManager {
 
     /// Toggle a transport protocol on/off
     pub fn toggle(&mut self, protocol: TransportProtocol) -> Result<bool, &'static str> {
-        if !protocol.can_disable() {
-            return Err("TCP cannot be disabled");
-        }
-
         let state = self.states.get_mut(&protocol).ok_or("Unknown protocol")?;
 
         if !state.available {
@@ -199,10 +196,6 @@ impl TransportManager {
         protocol: TransportProtocol,
         enabled: bool,
     ) -> Result<(), &'static str> {
-        if !protocol.can_disable() && !enabled {
-            return Err("TCP cannot be disabled");
-        }
-
         let state = self.states.get_mut(&protocol).ok_or("Unknown protocol")?;
 
         if !state.available && enabled {
@@ -317,10 +310,20 @@ mod tests {
     }
 
     #[test]
-    fn test_tcp_cannot_be_disabled() {
+    fn test_tcp_can_be_toggled() {
         let mut manager = TransportManager::new();
+
+        // TCP starts enabled
+        assert!(manager.is_enabled(TransportProtocol::Tcp));
+
+        // Toggle off
         let result = manager.toggle(TransportProtocol::Tcp);
-        assert!(result.is_err());
+        assert!(result.is_ok());
+        assert!(!manager.is_enabled(TransportProtocol::Tcp));
+
+        // Toggle back on
+        let result = manager.toggle(TransportProtocol::Tcp);
+        assert!(result.is_ok());
         assert!(manager.is_enabled(TransportProtocol::Tcp));
     }
 

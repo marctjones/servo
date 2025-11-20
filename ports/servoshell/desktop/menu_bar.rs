@@ -366,15 +366,8 @@ impl MenuBar {
                             "{}\n\nNot yet implemented",
                             protocol.description()
                         ));
-                } else if !protocol.can_disable() {
-                    // TCP always enabled - show with checkmark
-                    ui.horizontal(|ui| {
-                        ui.label("\u{2713}"); // Checkmark
-                        ui.add_enabled(false, egui::Button::new(label))
-                            .on_hover_text(protocol.description());
-                    });
                 } else {
-                    // Toggleable transport
+                    // Toggleable transport (all implemented transports can be toggled)
                     let mut enabled = state.enabled;
                     let response = ui
                         .checkbox(&mut enabled, label)
