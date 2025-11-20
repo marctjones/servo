@@ -1,825 +1,416 @@
-# ServoApp Implementation Plan
+# ServoApp & ServoIPC Implementation Plan
 
 **Date**: November 2025
 **Status**: Planning Phase
-**Document Version**: 1.0
+**Document Version**: 2.0
 
 ---
 
 ## Table of Contents
 
 1. [Executive Summary](#executive-summary)
-2. [Current Implementation Status](#current-implementation-status)
-3. [Test Results Summary](#test-results-summary)
-4. [Transport Protocol Recommendations](#transport-protocol-recommendations)
-5. [Missing Features Analysis](#missing-features-analysis)
-6. [Implementation Phases](#implementation-phases)
-7. [Technical Specifications](#technical-specifications)
+2. [Application Distinction](#application-distinction)
+3. [Prioritized Feature Matrix](#prioritized-feature-matrix)
+4. [High Priority Implementation Details](#high-priority-implementation-details)
+5. [Transport Protocol Recommendations (ServoIPC)](#transport-protocol-recommendations-servoipc)
+6. [Technical Specifications](#technical-specifications)
 
 ---
 
 ## Executive Summary
 
-ServoApp is a language-agnostic desktop application framework using the Servo browser engine. The current implementation is approximately **85% complete** for MVP functionality, with core systems (config, process, bridge, health) fully implemented but critical connections missing.
+This plan covers two distinct applications:
+- **ServoApp**: Desktop application framework for backend apps over UDS only
+- **ServoIPC**: Full-featured web browser with transport protocol controls
 
 ### Key Findings
 
-- **Implemented**: Config system, process management, native bridge APIs, health checking, Servo window integration
-- **Critical Gap**: JavaScript bridge not connected to window - the `window.servoApp` API exists but isn't injected
-- **Security Issues**: Command injection vulnerabilities, unvalidated IPC calls
-- **Missing UI**: Menu bar, transport controls, navigation, home page setting
+- ServoApp is **85% complete** for MVP but missing critical JS bridge connection
+- ServoIPC needs daily driver features (tabs, bookmarks, history, etc.)
+- Security vulnerabilities need immediate attention
 
 ---
 
-## Current Implementation Status
+## Application Distinction
 
-### Fully Implemented (100%)
+### ServoApp (Backend UI Framework)
 
-| Module | Description | Line Count |
-|--------|-------------|------------|
-| `config.rs` | TOML parsing, validation, env loading | 654 lines |
-| `process.rs` | Backend spawn, socket monitoring, lifecycle | 432 lines |
-| `bridge.rs` | File dialogs, notifications, clipboard | 493 lines |
-| `health.rs` | Async health monitoring, auto-restart | 269 lines |
+**Purpose**: Render web UI for a backend application running over Unix Domain Sockets. NOT a general web browser.
 
-### Partially Implemented (85-95%)
+**Key Behaviors**:
+- Only connects to local backend via UDS
+- External links open in system browser (NOT in ServoApp)
+- No need for transport toggle buttons (UDS only)
+- Simple, focused interface
 
-| Module | Description | Missing |
-|--------|-------------|---------|
-| `window.rs` | Servo integration, event handling | Bridge injection, dev tools |
-| `main.rs` | CLI parsing, app lifecycle | Health check integration |
+### ServoIPC (Full Web Browser)
 
-### Not Implemented
+**Purpose**: Feature-rich web browser with control over transport protocols (TCP, QUIC, Tor, etc.)
 
-- JavaScript ↔ Rust bridge connection
-- Developer tools panel
-- Window icon loading
-- Always-on-top functionality
-- External link handling
-- Menu bar and navigation controls
-- Transport protocol toggle UI
+**Key Behaviors**:
+- Full web browsing capabilities
+- Transport protocol selection via menu
+- Domain filtering / URL allowlists
+- Daily driver features (tabs, bookmarks, history)
 
 ---
 
-## Test Results Summary
+## Prioritized Feature Matrix
 
-### Tests Requiring Fixes
+### Effort Score Legend
+- **1** = Very Easy (< 1 day)
+- **2** = Easy (1-3 days)
+- **3** = Medium (1 week)
+- **4** = Hard (2-3 weeks)
+- **5** = Very Hard (4+ weeks)
 
-Based on the test run, the following issues need resolution:
-
-1. **Build Issues**: Some dependencies failed to compile in headless environment
-2. **Integration Tests**: UDS integration tests require Gunicorn server
-3. **ServoApp Tests**: All unit tests pass, but integration tests need backend services
-
-### Test Coverage
-
-- `config.rs`: 22 unit tests - **PASSING**
-- `process.rs`: 13 unit tests - **PASSING**
-- `bridge.rs`: 8 unit tests - **PASSING**
-- `health.rs`: 3 unit tests - **PASSING**
-- `integration_tests.rs`: 13 tests - **REQUIRES SERVICES**
+### Priority Score Legend
+- **P1** = Critical (must have for usable app)
+- **P2** = High (important for daily use)
+- **P3** = Medium (nice to have)
+- **P4** = Low (future enhancement)
 
 ---
 
-## Transport Protocol Recommendations
+### ServoApp Features (UDS Backend UI)
 
-### Current Transport Support
+| Feature | Effort | Ease | User Importance | Daily Use | Priority | Notes |
+|---------|--------|------|-----------------|-----------|----------|-------|
+| **Connect JS Bridge** | 3 | Medium | CRITICAL | CRITICAL | **P1** | Core functionality broken without this |
+| **Fix Command Injection** | 1 | Easy | CRITICAL | HIGH | **P1** | Security vulnerability |
+| **External Link → System Browser** | 2 | Easy | HIGH | HIGH | **P1** | Core ServoApp behavior |
+| **Fix Test Failures** | 2 | Easy | HIGH | MEDIUM | **P1** | CI/CD requirement |
+| **Home Page Setting** | 1 | Easy | MEDIUM | MEDIUM | **P2** | Config already exists |
+| **Back/Forward/Refresh** | 2 | Easy | MEDIUM | HIGH | **P2** | Basic navigation |
+| **Window Title from Page** | 1 | Easy | LOW | MEDIUM | **P2** | Polish feature |
+| **DevTools Toggle (F12)** | 3 | Medium | MEDIUM | HIGH | **P2** | Developer need |
+| **Health Check Integration** | 2 | Easy | MEDIUM | MEDIUM | **P3** | Auto-restart on backend fail |
+| **Window Icon Loading** | 1 | Easy | LOW | LOW | **P3** | Polish feature |
+| **Always-on-top** | 1 | Easy | LOW | LOW | **P4** | Niche use case |
+| **Simple Menu Bar** | 2 | Easy | LOW | MEDIUM | **P3** | File/Edit/View/Help only |
 
-| Transport | Status | Implementation |
-|-----------|--------|----------------|
-| **TCP/IP** | ✅ Full | `connector.rs` - HTTP/HTTPS via hyper |
-| **Unix Domain Sockets** | ✅ Full | `unix_connector.rs` - hyperlocal |
-| **QUIC** | ❌ Enum only | No implementation |
+**ServoApp Summary**:
+- P1 (Critical): 4 features - ~8 days effort
+- P2 (High): 4 features - ~7 days effort
+- P3 (Medium): 3 features - ~5 days effort
 
-### Recommended Transports to Add
+---
 
-Based on research into modern web browser protocols and ServoIPC's focus on non-TCP transports:
+### ServoIPC Features (Full Web Browser)
 
-#### Tier 1: Essential (Must Have)
+| Feature | Effort | Ease | User Importance | Daily Use | Priority | Notes |
+|---------|--------|------|-----------------|-----------|----------|-------|
+| **Domain/URL Filtering** | 3 | Medium | CRITICAL | HIGH | **P1** | User specifically requested |
+| **Transport Toggle Menu** | 3 | Medium | CRITICAL | HIGH | **P1** | Core ServoIPC feature |
+| **Menu Bar (full)** | 3 | Medium | HIGH | HIGH | **P1** | Navigation, View, Transport menus |
+| **QUIC/HTTP3 Transport** | 4 | Hard | HIGH | HIGH | **P1** | Modern web requirement |
+| **Tabs** | 4 | Hard | HIGH | CRITICAL | **P1** | Essential for daily use |
+| **Bookmarks** | 3 | Medium | HIGH | HIGH | **P2** | Daily driver essential |
+| **Browser History** | 3 | Medium | HIGH | HIGH | **P2** | Daily driver essential |
+| **Address Bar (editable)** | 3 | Medium | HIGH | CRITICAL | **P2** | Navigate to URLs |
+| **Download Manager** | 3 | Medium | HIGH | HIGH | **P2** | File downloads |
+| **Tor Transport** | 4 | Hard | HIGH | MEDIUM | **P2** | Privacy feature (user interest) |
+| **Private Browsing** | 2 | Easy | MEDIUM | MEDIUM | **P2** | Privacy feature |
+| **Find in Page** | 2 | Easy | MEDIUM | MEDIUM | **P3** | Ctrl+F |
+| **Zoom Controls** | 1 | Easy | MEDIUM | MEDIUM | **P3** | Ctrl+/- |
+| **I2P Transport** | 4 | Hard | MEDIUM | LOW | **P3** | Privacy feature |
+| **WebTransport** | 4 | Hard | MEDIUM | LOW | **P3** | Future protocol |
+| **SSH Tunneling** | 3 | Medium | MEDIUM | LOW | **P3** | Niche use case |
+| **Gemini Protocol** | 3 | Medium | LOW | LOW | **P4** | Alternative web |
+| **Password Manager** | 4 | Hard | MEDIUM | HIGH | **P3** | Complex, use external |
+| **Cross-device Sync** | 5 | V.Hard | MEDIUM | MEDIUM | **P4** | Requires server infra |
+| **Ad Blocker** | 4 | Hard | HIGH | HIGH | **P3** | Content filtering |
+| **Extensions** | 5 | V.Hard | LOW | MEDIUM | **P4** | Plugin system |
 
-1. **QUIC / HTTP/3**
-   - **Rationale**: 95% browser support, fixes head-of-line blocking, faster handshakes
-   - **Use Case**: Modern web performance, streaming
-   - **Implementation**: quinn-rs or quiche crate
-   - **URL Syntax**: `http::quic//example.com:443/path`
+**ServoIPC Summary**:
+- P1 (Critical): 5 features - ~17 days effort
+- P2 (High): 6 features - ~18 days effort
+- P3 (Medium): 7 features - ~21 days effort
 
-2. **WebTransport**
-   - **Rationale**: Low-latency bidirectional, unreliable datagrams, multiple streams
-   - **Use Case**: Real-time apps, gaming, live streaming
-   - **Implementation**: h3-webtransport crate
-   - **URL Syntax**: `webtransport://example.com/endpoint`
+---
 
-3. **Named Pipes** (Windows)
-   - **Rationale**: Complete IPC story for Windows platform
-   - **Use Case**: Local app communication on Windows
-   - **Implementation**: tokio-named-pipes
-   - **URL Syntax**: `http::pipe//\\.\pipe\name/path`
+## High Priority Implementation Details
 
-#### Tier 2: Privacy/Anonymity
+### SERVOAPP P1 FEATURES
 
-4. **Tor**
-   - **Rationale**: Privacy-focused browsing, .onion access
-   - **Use Case**: Anonymous browsing, circumventing censorship
-   - **Implementation**: arti crate (pure Rust Tor client)
-   - **URL Syntax**: `http::tor//example.onion/path`
-   - **Note**: This is NOT a SOCKS5 proxy - it's native Tor circuit building
+---
 
-5. **I2P**
-   - **Rationale**: Decentralized anonymity network
-   - **Use Case**: Deep privacy, resilient to analysis
-   - **Implementation**: i2p-rs or SAM bridge
-   - **URL Syntax**: `http::i2p//site.i2p/path`
+### SA-P1-1: Connect JavaScript Bridge
+**Effort**: 3 (1 week) | **Files**: `window.rs`, `bridge.rs`
 
-#### Tier 3: Alternative Protocols
+**Problem**: The `NativeBridge` and `SERVOAPP_JS` injection script exist but are never connected to the Servo WebView.
 
-6. **Gemini**
-   - **Rationale**: Minimalist, privacy-respecting, TLS-mandatory
-   - **Use Case**: Simple content browsing, low bandwidth
-   - **Implementation**: Custom protocol handler
-   - **URL Syntax**: `gemini://capsule.example/path`
+**Implementation Approach**:
 
-7. **SSH**
-   - **Rationale**: Secure tunneled connections to remote hosts
-   - **Use Case**: Accessing services over SSH tunnels
-   - **Implementation**: async-ssh2 or russh
-   - **URL Syntax**: `http::ssh//user@host:22/path`
+1. **Create Custom Protocol Handler** (`servoapp://`)
+   - Register protocol in Servo's protocol registry
+   - Route `servoapp://bridge/method` calls to NativeBridge
 
-### Transport Protocol Architecture
+2. **Inject JavaScript**
+   - Use Servo's script injection capability on page load
+   - Inject modified `SERVOAPP_JS` that uses fetch to `servoapp://`
 
+3. **Handle Responses**
+   - Return JSON from NativeBridge.handle()
+   - Parse in JavaScript and resolve promises
+
+**Code Locations**:
+- `window.rs:379-409` - Servo initialization (add injection here)
+- `bridge.rs:323-400` - JavaScript to inject
+- Need new: protocol handler registration
+
+---
+
+### SA-P1-2: Fix Command Injection
+**Effort**: 1 (< 1 day) | **Files**: `process.rs`
+
+**Problem**: Line 44 splits command by whitespace, vulnerable to injection.
+
+**Implementation**:
 ```rust
-// components/shared/net/transport.rs
-pub enum Transport {
-    Tcp,           // Standard TCP/IP (existing)
-    Unix,          // Unix Domain Sockets (existing)
-    Quic,          // QUIC/HTTP3 (to implement)
-    WebTransport,  // WebTransport API
-    NamedPipe,     // Windows named pipes
-    Tor,           // Native Tor circuits
-    I2p,           // I2P garlic routing
-    Ssh,           // SSH tunneling
-    Gemini,        // Gemini protocol
-}
-```
+// Add to Cargo.toml
+shlex = "1.3"
 
----
+// In process.rs, replace:
+let parts: Vec<&str> = config.command.split_whitespace().collect();
 
-## Missing Features Analysis
-
-### A. Web Browser Features
-
-| Feature | Priority | Complexity | Notes |
-|---------|----------|------------|-------|
-| Home page setting | HIGH | Low | Add to config.rs |
-| URL/Address bar | HIGH | Medium | Display in window chrome |
-| Back/Forward navigation | HIGH | Medium | Use WebView history API |
-| Refresh/Stop | HIGH | Low | WebView methods exist |
-| Bookmarks | MEDIUM | Medium | Persistent storage needed |
-| Download manager | MEDIUM | High | File system access |
-| Find in page | LOW | Low | WebView API available |
-| Zoom controls | LOW | Low | Scale factor adjustment |
-| Print | LOW | High | Platform-specific |
-
-### B. Application Framework Features
-
-| Feature | Priority | Complexity | Notes |
-|---------|----------|------------|-------|
-| Menu bar | HIGH | Medium | winit + custom menus |
-| Transport toggle menu | HIGH | Medium | Runtime transport switching |
-| System tray | MEDIUM | Medium | Platform-specific |
-| Global shortcuts | MEDIUM | Low | winit hotkey support |
-| Window state persistence | MEDIUM | Low | Save/restore position |
-| Multi-window support | LOW | High | Multiple webviews |
-| Auto-updater | LOW | High | OTA update mechanism |
-
-### C. Security Features
-
-| Feature | Priority | Complexity | Notes |
-|---------|----------|------------|-------|
-| Fix command injection | CRITICAL | Low | Shell escaping in process.rs |
-| IPC permission system | HIGH | Medium | Auth for bridge calls |
-| Content Security Policy | HIGH | Medium | Inject CSP headers |
-| Sandbox mode | MEDIUM | High | Process isolation |
-
-### D. Developer Features
-
-| Feature | Priority | Complexity | Notes |
-|---------|----------|------------|-------|
-| DevTools integration | HIGH | High | Servo devtools protocol |
-| Console capture | MEDIUM | Medium | Log JS console |
-| Hot reload | MEDIUM | Medium | Watch config files |
-| Network inspector | LOW | High | Intercept requests |
-
----
-
-## Implementation Phases
-
-### Phase 5: Critical Fixes (1-2 weeks)
-
-#### 5.1 Connect JavaScript Bridge
-**Files**: `window.rs`, `bridge.rs`
-
-```rust
-// In window.rs, after webview creation:
-// 1. Use UserContentManager to inject JavaScript
-// 2. Register custom protocol handler for bridge calls
-// 3. Handle bridge responses via WebView delegate
-```
-
-**Tasks**:
-- [ ] Create `servoapp://` protocol handler for bridge IPC
-- [ ] Inject `window.servoApp` JavaScript via UserContentManager
-- [ ] Connect bridge.handle() to protocol handler responses
-- [ ] Test all bridge APIs (clipboard, dialogs, notifications)
-
-#### 5.2 Fix Security Vulnerabilities
-**Files**: `process.rs`
-
-```rust
-// Replace whitespace splitting with proper shell parsing
-// Use shell-words or shlex crate for safe command parsing
+// With:
 let parts = shlex::split(&config.command)
     .ok_or(ProcessError::InvalidCommand("Failed to parse command".to_string()))?;
+let parts: Vec<&str> = parts.iter().map(|s| s.as_str()).collect();
 ```
 
-**Tasks**:
-- [ ] Add `shlex` crate for command parsing
-- [ ] Validate socket paths with canonicalize()
-- [ ] Add IPC permission checks in bridge.rs
-- [ ] Audit all user-controlled inputs
+---
 
-#### 5.3 Fix Test Failures
-**Files**: Various test files
+### SA-P1-3: External Links → System Browser
+**Effort**: 2 (1-3 days) | **Files**: `window.rs`, `config.rs`
 
-**Tasks**:
-- [ ] Ensure headless test environment has required fonts
-- [ ] Mock backend services for integration tests
-- [ ] Add CI-specific test configuration
-- [ ] Document test environment requirements
+**Problem**: Config has `external_links: "system_browser"` but no implementation.
 
-### Phase 6: Basic Browser Features (2-3 weeks)
+**Implementation Approach**:
 
-#### 6.1 Home Page Configuration
-**Files**: `config.rs`, `window.rs`
+1. **Intercept Navigation**
+   - In WebViewDelegate, check URL before navigation
+   - Compare against allowed patterns (backend URL)
 
+2. **Open External**
+   - Use `open` crate to launch system browser
+   - Block navigation in WebView
+
+**Code**:
+```rust
+// In WebViewDelegate
+fn request_navigation(&self, webview: WebView, url: &ServoUrl) -> bool {
+    // Check if URL matches backend
+    let backend_host = self.config.backend.socket_path.clone();
+
+    if !is_internal_url(url, &backend_host) {
+        // Open in system browser
+        let _ = open::that(url.as_str());
+        return false; // Block navigation
+    }
+    true // Allow navigation
+}
+```
+
+---
+
+### SA-P1-4: Fix Test Failures
+**Effort**: 2 (1-3 days) | **Files**: Various test files
+
+**Implementation**:
+1. Add headless test configuration
+2. Mock backend services for integration tests
+3. Document CI environment requirements
+4. Add test fixtures for UDS tests
+
+---
+
+### SERVOIPC P1 FEATURES
+
+---
+
+### SI-P1-1: Domain/URL Filtering
+**Effort**: 3 (1 week) | **Files**: New `url_filter.rs`, `config.rs`, `window.rs`
+
+**User Request**: "only browse Jira, anything else opens in external browser"
+
+**Config Schema**:
 ```toml
-# New config options
-[browser]
-home_page = "about:blank"  # or URL
-start_page = "home"  # "home", "last", "blank"
+[browser.url_filter]
+enabled = true
+mode = "allowlist"  # or "blocklist"
+patterns = [
+    "*.atlassian.net",
+    "*.jira.com",
+    "jira.mycompany.com",
+]
+# What to do with non-matching URLs
+on_blocked = "system_browser"  # or "block", "warn"
 ```
 
-**Tasks**:
-- [ ] Add `[browser]` config section
-- [ ] Implement `home_page` setting
-- [ ] Add `start_page` behavior option
-- [ ] Create `about:blank` and `about:home` pages
-
-#### 6.2 Navigation Controls
-**Files**: `window.rs`
-
+**Implementation**:
 ```rust
-// Add navigation state to ServoApp
-struct NavigationState {
-    can_go_back: bool,
-    can_go_forward: bool,
-    is_loading: bool,
-    current_url: String,
+pub struct UrlFilter {
+    enabled: bool,
+    mode: FilterMode,
+    patterns: Vec<glob::Pattern>,
+    on_blocked: BlockAction,
+}
+
+impl UrlFilter {
+    pub fn should_allow(&self, url: &Url) -> FilterResult {
+        if !self.enabled {
+            return FilterResult::Allow;
+        }
+
+        let host = url.host_str().unwrap_or("");
+        let matches = self.patterns.iter().any(|p| p.matches(host));
+
+        match (self.mode, matches) {
+            (FilterMode::Allowlist, true) => FilterResult::Allow,
+            (FilterMode::Allowlist, false) => FilterResult::Blocked(self.on_blocked),
+            (FilterMode::Blocklist, true) => FilterResult::Blocked(self.on_blocked),
+            (FilterMode::Blocklist, false) => FilterResult::Allow,
+        }
+    }
 }
 ```
 
-**Tasks**:
-- [ ] Track navigation state from WebViewDelegate
-- [ ] Add keyboard shortcuts (Alt+Left = back, etc.)
-- [ ] Implement go_back(), go_forward(), reload(), stop()
-- [ ] Update window title with page title
+---
 
-#### 6.3 Address Bar Display
-**Files**: `window.rs`
+### SI-P1-2: Transport Toggle Menu
+**Effort**: 3 (1 week) | **Files**: New `menu.rs`, `transport_manager.rs`
 
-**Tasks**:
-- [ ] Add URL display widget (read-only initially)
-- [ ] Show loading indicator
-- [ ] Display SSL/security status
-- [ ] Format URL for display (truncation, IDN)
-
-### Phase 7: Menu Bar & Transport Controls (2-3 weeks)
-
-#### 7.1 Native Menu Bar
-**Files**: New `menu.rs`
-
-```rust
-pub struct MenuBar {
-    file_menu: Menu,
-    edit_menu: Menu,
-    view_menu: Menu,
-    transport_menu: Menu,  // NEW: Transport controls
-    help_menu: Menu,
-}
-
-pub struct Menu {
-    title: String,
-    items: Vec<MenuItem>,
-}
-
-pub enum MenuItem {
-    Action { label: String, shortcut: Option<String>, action: MenuAction },
-    Separator,
-    Submenu { label: String, menu: Menu },
-    Toggle { label: String, checked: bool, action: MenuAction },
-}
+**Menu Structure**:
 ```
-
-**Standard Menus**:
-
-```
-File
-├── New Window          (Ctrl+N)
-├── Open Location...    (Ctrl+L)
-├── ─────────────
-├── Save Page As...     (Ctrl+S)
-├── Print...            (Ctrl+P)
-├── ─────────────
-└── Quit                (Ctrl+Q)
-
-Edit
-├── Undo                (Ctrl+Z)
-├── Redo                (Ctrl+Shift+Z)
-├── ─────────────
-├── Cut                 (Ctrl+X)
-├── Copy                (Ctrl+C)
-├── Paste               (Ctrl+V)
-├── ─────────────
-├── Select All          (Ctrl+A)
-└── Find in Page...     (Ctrl+F)
-
-View
-├── Reload              (Ctrl+R)
-├── Force Reload        (Ctrl+Shift+R)
-├── Stop                (Esc)
-├── ─────────────
-├── Zoom In             (Ctrl++)
-├── Zoom Out            (Ctrl+-)
-├── Reset Zoom          (Ctrl+0)
-├── ─────────────
-├── Full Screen         (F11)
-└── Developer Tools     (F12)
-
 Transport
-├── TCP/IP              ✓ (default)
-├── Unix Socket
-├── QUIC/HTTP3
+├── ✓ TCP/IP          (default, always enabled)
+├──   QUIC/HTTP3      (toggle)
 ├── ─────────────
-├── WebTransport
-├── Named Pipes         (Windows only)
+├──   Tor Network     (toggle)
+├──   I2P Network     (toggle)
 ├── ─────────────
-├── Tor Network
-├── I2P Network
-├── ─────────────
-├── SSH Tunnel
-└── Gemini Protocol
-
-Help
-├── ServoApp Help       (F1)
-├── Keyboard Shortcuts
-├── Report Issue...
-├── ─────────────
-└── About ServoApp
+├──   SSH Tunnel      (toggle, opens config dialog)
+└──   Gemini Protocol (toggle)
 ```
 
-**Tasks**:
-- [ ] Create menu.rs module
-- [ ] Implement menu data structures
-- [ ] Integrate with winit menu support (or egui for cross-platform)
-- [ ] Handle menu actions
-- [ ] Add keyboard shortcut support
-
-#### 7.2 Transport Toggle System
-**Files**: New `transport_manager.rs`, `window.rs`
-
+**Implementation**:
 ```rust
 pub struct TransportManager {
-    /// Currently enabled transports
-    enabled: HashSet<Transport>,
-    /// Default transport for new connections
+    enabled: HashMap<Transport, bool>,
     default: Transport,
-    /// Transport-specific configurations
-    configs: HashMap<Transport, TransportConfig>,
 }
 
-pub struct TransportConfig {
-    /// Is this transport currently enabled?
-    enabled: bool,
-    /// Transport-specific settings
-    settings: TransportSettings,
-}
+impl TransportManager {
+    pub fn toggle(&mut self, transport: Transport) {
+        if transport == Transport::Tcp {
+            return; // TCP always enabled
+        }
+        let current = self.enabled.get(&transport).copied().unwrap_or(false);
+        self.enabled.insert(transport, !current);
+    }
 
-pub enum TransportSettings {
-    Tcp {
-        enable_http2: bool,
-        enable_http3_upgrade: bool,
-    },
-    Unix {
-        default_socket_dir: PathBuf,
-    },
-    Quic {
-        congestion_control: CongestionAlgorithm,
-        max_idle_timeout: Duration,
-    },
-    Tor {
-        circuit_timeout: Duration,
-        guard_persistence: bool,
-    },
-    // ... etc
+    pub fn get_available_transports(&self) -> Vec<Transport> {
+        self.enabled.iter()
+            .filter(|(_, enabled)| **enabled)
+            .map(|(t, _)| *t)
+            .collect()
+    }
 }
 ```
 
-**Config Extension**:
+---
 
-```toml
-[transports]
-default = "tcp"
+### SI-P1-3: Full Menu Bar
+**Effort**: 3 (1 week) | **Files**: New `menu.rs`, integrate with winit
 
-[transports.tcp]
-enabled = true
-http2 = true
-http3_upgrade = false
+**Menus**:
+- File: New Tab, New Window, Open Location, Save Page, Print, Quit
+- Edit: Undo, Redo, Cut, Copy, Paste, Find
+- View: Reload, Stop, Zoom, Full Screen, DevTools
+- Transport: (see above)
+- Bookmarks: Show Bookmarks, Add Bookmark
+- History: Show History, Recent pages
+- Help: About, Shortcuts, Report Issue
 
-[transports.unix]
-enabled = true
-default_dir = "/tmp"
+---
 
-[transports.quic]
-enabled = false
-congestion = "cubic"
-
-[transports.tor]
-enabled = false
-circuit_timeout = 30
-
-[transports.i2p]
-enabled = false
-
-[transports.gemini]
-enabled = false
-```
-
-**Tasks**:
-- [ ] Create TransportManager struct
-- [ ] Add transport config to AppConfig
-- [ ] Implement enable/disable for each transport
-- [ ] Connect menu toggles to TransportManager
-- [ ] Persist transport preferences
-- [ ] Add transport indicator in status bar
-
-### Phase 8: Transport Protocol Implementation (4-6 weeks)
-
-#### 8.1 QUIC/HTTP3 Support
-**Files**: `components/net/quic_connector.rs`
+### SI-P1-4: QUIC/HTTP3 Transport
+**Effort**: 4 (2-3 weeks) | **Files**: New `quic_connector.rs`
 
 **Dependencies**:
 ```toml
-quinn = "0.11"  # Pure Rust QUIC implementation
-# or
-quiche = "0.22" # Cloudflare QUIC (via FFI)
+quinn = "0.11"
 ```
 
-**Tasks**:
-- [ ] Add quinn/quiche dependency
-- [ ] Create QuicConnector implementing Service<Uri>
-- [ ] Implement TLS 1.3 certificate handling
-- [ ] Add connection pooling
-- [ ] Handle 0-RTT connections
-- [ ] Integrate with TransportUrl parsing
-- [ ] Write unit and integration tests
+**Implementation Outline**:
+1. Create `QuicConnector` implementing `Service<Uri>`
+2. Handle TLS 1.3 certificate validation
+3. Implement connection pooling (QUIC connections are expensive to establish but cheap to multiplex)
+4. Support 0-RTT resumption
+5. Integrate with `TransportUrl` parser
 
-#### 8.2 WebTransport Support
-**Files**: `components/net/webtransport_connector.rs`
+---
 
-**Tasks**:
-- [ ] Add h3-webtransport dependency
-- [ ] Create WebTransportConnector
-- [ ] Support bidirectional streams
-- [ ] Support unidirectional streams
-- [ ] Support datagrams
-- [ ] Handle session establishment
+### SI-P1-5: Tabs
+**Effort**: 4 (2-3 weeks) | **Files**: `window.rs`, new `tab_manager.rs`
 
-#### 8.3 Named Pipes (Windows)
-**Files**: `components/net/pipe_connector.rs`
+**Implementation Approach**:
 
-**Tasks**:
-- [ ] Add tokio-named-pipes dependency
-- [ ] Create NamedPipeConnector
-- [ ] Handle pipe naming conventions
-- [ ] Implement security attributes
-- [ ] Cross-platform abstractions
+1. **Tab Data Structure**
+```rust
+pub struct Tab {
+    id: TabId,
+    webview: WebView,
+    title: String,
+    url: ServoUrl,
+    favicon: Option<Image>,
+    is_loading: bool,
+}
 
-#### 8.4 Tor Support
-**Files**: `components/net/tor_connector.rs`
-
-**Dependencies**:
-```toml
-arti-client = "0.15"  # Official Tor Project Rust client
+pub struct TabManager {
+    tabs: Vec<Tab>,
+    active_tab: usize,
+}
 ```
 
-**Tasks**:
-- [ ] Add arti-client dependency
-- [ ] Create TorConnector
-- [ ] Implement circuit building
-- [ ] Handle .onion resolution
-- [ ] Implement guard persistence
-- [ ] Add circuit isolation options
-- [ ] Handle exit node selection
-- [ ] Write integration tests with Tor network
+2. **Tab Bar UI**
+   - Render tab strip above content
+   - Handle tab click, close, drag-reorder
+   - New tab button (+)
 
-#### 8.5 I2P Support
-**Files**: `components/net/i2p_connector.rs`
+3. **Keyboard Shortcuts**
+   - Ctrl+T: New tab
+   - Ctrl+W: Close tab
+   - Ctrl+Tab: Next tab
+   - Ctrl+Shift+Tab: Previous tab
+   - Ctrl+1-9: Go to tab N
 
-**Tasks**:
-- [ ] Research i2p-rs or SAM bridge
-- [ ] Create I2pConnector
-- [ ] Implement tunnel creation
-- [ ] Handle .i2p resolution
-- [ ] Manage destination keys
+---
 
-#### 8.6 SSH Tunneling
-**Files**: `components/net/ssh_connector.rs`
+## Transport Protocol Recommendations (ServoIPC Only)
 
-**Dependencies**:
-```toml
-russh = "0.47"  # Pure Rust SSH implementation
-```
+ServoApp does NOT need transport controls - it only uses UDS.
 
-**Tasks**:
-- [ ] Add russh dependency
-- [ ] Create SshConnector
-- [ ] Implement key authentication
-- [ ] Handle port forwarding
-- [ ] Support jump hosts
-- [ ] Manage persistent connections
+### For ServoIPC
 
-#### 8.7 Gemini Protocol
-**Files**: `components/net/gemini_connector.rs`
-
-**Tasks**:
-- [ ] Implement Gemini protocol handler
-- [ ] Create TLS client (mandatory in Gemini)
-- [ ] Parse gemtext format
-- [ ] Handle redirects
-- [ ] Convert gemtext to HTML for display
-
-### Phase 9: Developer Tools & Polish (2-3 weeks)
-
-#### 9.1 Developer Tools Integration
-**Files**: `window.rs`, new `devtools.rs`
-
-**Tasks**:
-- [ ] Enable Servo devtools server
-- [ ] Create DevTools window/panel
-- [ ] Implement console capture
-- [ ] Add network tab
-- [ ] Element inspector
-
-#### 9.2 Error Handling & Logging
-**Tasks**:
-- [ ] Improve error messages
-- [ ] Add structured logging
-- [ ] Create crash reporter
-- [ ] User-friendly error dialogs
-
-#### 9.3 Documentation & Examples
-**Tasks**:
-- [ ] Update README with new features
-- [ ] Create transport protocol guide
-- [ ] Add menu customization docs
-- [ ] Create example apps
+| Transport | Priority | Effort | Use Case |
+|-----------|----------|--------|----------|
+| **TCP/IP** | Always On | Existing | Standard web |
+| **Unix Sockets** | P2 | Existing | Local IPC |
+| **QUIC/HTTP3** | P1 | 4 | Modern web, performance |
+| **Tor** | P2 | 4 | Privacy, .onion sites |
+| **I2P** | P3 | 4 | Deep privacy |
+| **SSH** | P3 | 3 | Tunneled access |
+| **Gemini** | P4 | 3 | Alternative web |
+| **WebTransport** | P3 | 4 | Real-time apps |
 
 ---
 
 ## Technical Specifications
 
-### Transport URL Format
-
-Extended URL syntax for explicit transport specification:
-
-```
-scheme::transport//authority/path?query#fragment
-```
-
-**Examples**:
-```
-http::tcp//example.com/api           # Standard TCP
-http::unix///tmp/app.sock/api        # Unix socket (absolute)
-http::quic//example.com:443/api      # QUIC/HTTP3
-http::tor//example.onion/api         # Tor network
-http::ssh//user@host:22/api          # SSH tunnel
-gemini://capsule.example/page        # Gemini protocol
-```
-
-### Menu Action Handling
-
-```rust
-pub enum MenuAction {
-    // File
-    NewWindow,
-    OpenLocation,
-    SavePageAs,
-    Print,
-    Quit,
-
-    // Edit
-    Undo, Redo, Cut, Copy, Paste, SelectAll, Find,
-
-    // View
-    Reload, ForceReload, Stop,
-    ZoomIn, ZoomOut, ResetZoom,
-    FullScreen, ToggleDevTools,
-
-    // Transport
-    SetTransport(Transport),
-    ToggleTransport(Transport),
-
-    // Navigation
-    GoBack, GoForward, GoHome,
-
-    // Help
-    ShowHelp, ShowShortcuts, ReportIssue, About,
-}
-```
-
-### Transport State Machine
-
-```
-┌─────────┐
-│ Enabled │ ◄──── User enables via menu
-└────┬────┘
-     │
-     ▼
-┌─────────────┐
-│ Initializing│ ──── Load config, establish resources
-└──────┬──────┘
-       │
-       ▼
-┌─────────┐
-│  Ready  │ ◄──── Available for connections
-└────┬────┘
-     │ Connection request
-     ▼
-┌──────────┐
-│Connecting│ ──── Protocol handshake
-└─────┬────┘
-      │
-      ▼
-┌───────────┐
-│ Connected │ ──── Data transfer
-└─────┬─────┘
-      │ Close/Error
-      ▼
-┌─────────┐
-│  Ready  │ ──── Return to pool or close
-└─────────┘
-```
-
-### Configuration Schema Extension
-
-```toml
-# New sections for browser and transport features
-
-[browser]
-home_page = "https://servo.org"
-start_page = "home"  # home | last | blank
-search_engine = "https://duckduckgo.com/?q=%s"
-enable_javascript = true
-enable_images = true
-enable_cookies = true
-
-[transports]
-default = "tcp"
-
-[transports.tcp]
-enabled = true
-http2 = true
-http3_upgrade = false
-connection_timeout = 30
-
-[transports.unix]
-enabled = true
-default_dir = "/tmp"
-
-[transports.quic]
-enabled = false
-congestion = "cubic"  # cubic | bbr | reno
-max_idle_timeout = 60
-zero_rtt = true
-
-[transports.webtransport]
-enabled = false
-
-[transports.pipe]
-enabled = false
-
-[transports.tor]
-enabled = false
-circuit_timeout = 30
-use_bridges = false
-guard_persistence = true
-
-[transports.i2p]
-enabled = false
-tunnel_length = 3
-
-[transports.ssh]
-enabled = false
-default_user = ""
-key_path = "~/.ssh/id_rsa"
-
-[transports.gemini]
-enabled = false
-tofu = true  # Trust on first use
-
-[menu]
-show_file = true
-show_edit = true
-show_view = true
-show_transport = true
-show_help = true
-
-[status_bar]
-show_transport = true
-show_url = true
-show_loading = true
-```
-
----
-
-## Timeline Summary
-
-| Phase | Duration | Key Deliverables |
-|-------|----------|------------------|
-| Phase 5 | 1-2 weeks | JS bridge, security fixes, test fixes |
-| Phase 6 | 2-3 weeks | Home page, navigation, address bar |
-| Phase 7 | 2-3 weeks | Menu bar, transport toggles |
-| Phase 8 | 4-6 weeks | All transport protocols |
-| Phase 9 | 2-3 weeks | DevTools, polish, docs |
-
-**Total Estimated Time**: 11-17 weeks
-
----
-
-## Success Criteria
-
-### Phase 5 Complete When:
-- [ ] `window.servoApp.showNotification()` works from JavaScript
-- [ ] No command injection via config
-- [ ] All unit tests pass in CI
-
-### Phase 6 Complete When:
-- [ ] Can set and navigate to home page
-- [ ] Back/forward work with history
-- [ ] URL displays correctly
-
-### Phase 7 Complete When:
-- [ ] Menu bar visible with all items
-- [ ] Can toggle transports from menu
-- [ ] Shortcuts work (Ctrl+R = reload, etc.)
-
-### Phase 8 Complete When:
-- [ ] Each transport can complete a full request/response cycle
-- [ ] Transport status shown in UI
-- [ ] Config persistence works
-
-### Phase 9 Complete When:
-- [ ] DevTools opens with F12
-- [ ] Console shows JS logs
-- [ ] Documentation complete
-
----
-
-## Appendix A: Rust Crate Dependencies
-
-```toml
-# New dependencies for Phase 7-8
-
-# Menus (choose one)
-egui = "0.33"           # Cross-platform immediate mode GUI
-# or native-dialog = "0.7"  # Native system dialogs
-
-# QUIC
-quinn = "0.11"          # Pure Rust QUIC
-
-# Tor
-arti-client = "0.15"    # Official Tor in Rust
-
-# SSH
-russh = "0.47"          # Pure Rust SSH
-
-# Command parsing
-shlex = "1.3"           # Shell-like command splitting
-
-# Config validation
-validator = "0.18"      # Struct validation
-```
-
-## Appendix B: File Structure
+### File Structure
 
 ```
 ports/servoapp/
@@ -831,14 +422,93 @@ ports/servoapp/
 │   ├── health.rs
 │   ├── window.rs
 │   ├── bridge.rs
-│   ├── menu.rs              # NEW: Menu bar system
-│   ├── transport_manager.rs # NEW: Transport toggle system
-│   └── devtools.rs          # NEW: Developer tools
-├── tests/
-│   └── integration_tests.rs
-└── IMPLEMENTATION_PLAN.md   # This document
+│   └── (ServoApp complete - no menu/transport needed)
+
+ports/servoipc/
+├── src/
+│   ├── lib.rs
+│   ├── main.rs
+│   ├── config.rs
+│   ├── window.rs
+│   ├── menu.rs              # NEW: Full menu bar
+│   ├── tab_manager.rs       # NEW: Tab management
+│   ├── bookmark_manager.rs  # NEW: Bookmarks
+│   ├── history_manager.rs   # NEW: Browser history
+│   ├── download_manager.rs  # NEW: Downloads
+│   ├── url_filter.rs        # NEW: Domain filtering
+│   └── transport_manager.rs # NEW: Transport toggles
+```
+
+### URL Filter Config Schema
+
+```toml
+[browser.url_filter]
+enabled = true
+mode = "allowlist"
+patterns = [
+    "*.example.com",
+    "app.mycompany.com",
+]
+on_blocked = "system_browser"
+show_warning = true
+```
+
+### Transport Toggle Config Schema
+
+```toml
+[transports]
+default = "tcp"
+
+[transports.quic]
+enabled = true
+congestion = "cubic"
+
+[transports.tor]
+enabled = false
+use_bridges = false
+
+[transports.i2p]
+enabled = false
 ```
 
 ---
 
-**End of Implementation Plan**
+## Implementation Timeline
+
+### ServoApp (Total: ~3 weeks)
+
+| Week | Features | Effort |
+|------|----------|--------|
+| 1 | SA-P1-1 (JS Bridge), SA-P1-2 (Security Fix) | 4 days |
+| 2 | SA-P1-3 (External Links), SA-P1-4 (Tests) | 4 days |
+| 3 | SA-P2 features (Home, Navigation, DevTools) | 7 days |
+
+### ServoIPC (Total: ~8 weeks)
+
+| Week | Features | Effort |
+|------|----------|--------|
+| 1-2 | SI-P1-1 (URL Filter), SI-P1-2 (Transport Menu) | 10 days |
+| 3-4 | SI-P1-3 (Menu Bar), SI-P1-5 (Tabs) | 14 days |
+| 5-6 | SI-P1-4 (QUIC), SI-P2 (Bookmarks, History) | 14 days |
+| 7-8 | SI-P2 (Downloads, Address Bar, Tor) | 14 days |
+
+---
+
+## Success Criteria
+
+### ServoApp MVP Complete When:
+- [ ] `window.servoApp.showNotification()` works from JavaScript
+- [ ] Clicking external links opens system browser
+- [ ] All tests pass in CI
+- [ ] Can set and navigate to home page
+
+### ServoIPC MVP Complete When:
+- [ ] Can set domain allowlist and block others
+- [ ] Transport toggle menu works
+- [ ] QUIC connections succeed
+- [ ] Tabs work (create, close, switch)
+- [ ] Bookmarks can be saved and loaded
+
+---
+
+**End of Implementation Plan v2.0**
