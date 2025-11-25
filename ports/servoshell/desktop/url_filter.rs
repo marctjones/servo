@@ -117,20 +117,20 @@ impl GlobPattern {
                         }
                     }
                     return false;
-                }
+                },
                 '?' => {
                     // ? matches exactly one character
                     if text_chars.next().is_none() {
                         return false;
                     }
-                }
+                },
                 c => {
                     // Regular character must match exactly
                     match text_chars.next() {
-                        Some(t) if t == c => {}
+                        Some(t) if t == c => {},
                         _ => return false,
                     }
-                }
+                },
             }
         }
 
@@ -167,17 +167,18 @@ impl UrlFilter {
         match url.scheme() {
             "data" | "blob" | "about" | "servo" | "resource" | "javascript" => {
                 return FilterResult::Allow;
-            }
-            _ => {}
+            },
+            _ => {},
         }
 
         let host = url.host_str().unwrap_or("");
         let full_url = url.as_str();
 
         // Check if any pattern matches
-        let matches = self.patterns.iter().any(|pattern| {
-            pattern.matches(host) || pattern.matches(full_url)
-        });
+        let matches = self
+            .patterns
+            .iter()
+            .any(|pattern| pattern.matches(host) || pattern.matches(full_url));
 
         match (self.mode, matches) {
             (FilterMode::Allowlist, true) => FilterResult::Allow,
@@ -278,15 +279,15 @@ pub fn handle_blocked_url(url: &str, action: BlockAction) -> bool {
                 }
             }
             false // Don't allow navigation in ServoIPC
-        }
+        },
         BlockAction::Block => {
             log::info!("Blocked navigation to: {}", url);
             false // Don't allow navigation
-        }
+        },
         BlockAction::Warn => {
             log::warn!("Warning: navigating to filtered URL: {}", url);
             true // Allow navigation with warning
-        }
+        },
     }
 }
 
@@ -378,10 +379,16 @@ mod tests {
         assert_eq!(filter.check(&allowed), FilterResult::Allow);
 
         let blocked = ServoUrl::parse("https://www.ads.com/banner").unwrap();
-        assert_eq!(filter.check(&blocked), FilterResult::Blocked(BlockAction::Block));
+        assert_eq!(
+            filter.check(&blocked),
+            FilterResult::Blocked(BlockAction::Block)
+        );
 
         let blocked2 = ServoUrl::parse("https://tracking.example.com/").unwrap();
-        assert_eq!(filter.check(&blocked2), FilterResult::Blocked(BlockAction::Block));
+        assert_eq!(
+            filter.check(&blocked2),
+            FilterResult::Blocked(BlockAction::Block)
+        );
     }
 
     #[test]

@@ -7,7 +7,7 @@
 //! Provides a complete menu system with File, Edit, View, Transport,
 //! Bookmarks, History, and Help menus.
 
-use egui::{menu, Ui};
+use egui::{Ui, menu};
 
 use super::transport_manager::{TransportManager, TransportProtocol};
 
@@ -110,82 +110,55 @@ impl MenuBar {
     /// File menu
     fn file_menu(&mut self, ui: &mut Ui) {
         ui.menu_button("File", |ui| {
-            if ui
-                .add(menu_item("New Tab", "Ctrl+T"))
-                .clicked()
-            {
+            if ui.add(menu_item("New Tab", "Ctrl+T")).clicked() {
                 self.events.push(MenuEvent::NewTab);
                 ui.close_menu();
             }
 
-            if ui
-                .add(menu_item("New Window", "Ctrl+N"))
-                .clicked()
-            {
+            if ui.add(menu_item("New Window", "Ctrl+N")).clicked() {
                 self.events.push(MenuEvent::NewWindow);
                 ui.close_menu();
             }
 
             ui.separator();
 
-            if ui
-                .add(menu_item("Open File...", "Ctrl+O"))
-                .clicked()
-            {
+            if ui.add(menu_item("Open File...", "Ctrl+O")).clicked() {
                 self.events.push(MenuEvent::OpenFile);
                 ui.close_menu();
             }
 
-            if ui
-                .add(menu_item("Open Location...", "Ctrl+L"))
-                .clicked()
-            {
+            if ui.add(menu_item("Open Location...", "Ctrl+L")).clicked() {
                 self.events.push(MenuEvent::OpenLocation);
                 ui.close_menu();
             }
 
             ui.separator();
 
-            if ui
-                .add(menu_item("Save Page As...", "Ctrl+S"))
-                .clicked()
-            {
+            if ui.add(menu_item("Save Page As...", "Ctrl+S")).clicked() {
                 self.events.push(MenuEvent::SavePageAs);
                 ui.close_menu();
             }
 
-            if ui
-                .add(menu_item("Print...", "Ctrl+P"))
-                .clicked()
-            {
+            if ui.add(menu_item("Print...", "Ctrl+P")).clicked() {
                 self.events.push(MenuEvent::Print);
                 ui.close_menu();
             }
 
             ui.separator();
 
-            if ui
-                .add(menu_item("Close Tab", "Ctrl+W"))
-                .clicked()
-            {
+            if ui.add(menu_item("Close Tab", "Ctrl+W")).clicked() {
                 self.events.push(MenuEvent::CloseTab);
                 ui.close_menu();
             }
 
-            if ui
-                .add(menu_item("Close Window", "Ctrl+Shift+W"))
-                .clicked()
-            {
+            if ui.add(menu_item("Close Window", "Ctrl+Shift+W")).clicked() {
                 self.events.push(MenuEvent::CloseWindow);
                 ui.close_menu();
             }
 
             ui.separator();
 
-            if ui
-                .add(menu_item("Quit", "Ctrl+Q"))
-                .clicked()
-            {
+            if ui.add(menu_item("Quit", "Ctrl+Q")).clicked() {
                 self.events.push(MenuEvent::Quit);
                 ui.close_menu();
             }
@@ -200,10 +173,7 @@ impl MenuBar {
                 ui.close_menu();
             }
 
-            if ui
-                .add(menu_item("Redo", "Ctrl+Shift+Z"))
-                .clicked()
-            {
+            if ui.add(menu_item("Redo", "Ctrl+Shift+Z")).clicked() {
                 self.events.push(MenuEvent::Redo);
                 ui.close_menu();
             }
@@ -232,36 +202,24 @@ impl MenuBar {
 
             ui.separator();
 
-            if ui
-                .add(menu_item("Select All", "Ctrl+A"))
-                .clicked()
-            {
+            if ui.add(menu_item("Select All", "Ctrl+A")).clicked() {
                 self.events.push(MenuEvent::SelectAll);
                 ui.close_menu();
             }
 
             ui.separator();
 
-            if ui
-                .add(menu_item("Find...", "Ctrl+F"))
-                .clicked()
-            {
+            if ui.add(menu_item("Find...", "Ctrl+F")).clicked() {
                 self.events.push(MenuEvent::Find);
                 ui.close_menu();
             }
 
-            if ui
-                .add(menu_item("Find Next", "Ctrl+G"))
-                .clicked()
-            {
+            if ui.add(menu_item("Find Next", "Ctrl+G")).clicked() {
                 self.events.push(MenuEvent::FindNext);
                 ui.close_menu();
             }
 
-            if ui
-                .add(menu_item("Find Previous", "Ctrl+Shift+G"))
-                .clicked()
-            {
+            if ui.add(menu_item("Find Previous", "Ctrl+Shift+G")).clicked() {
                 self.events.push(MenuEvent::FindPrevious);
                 ui.close_menu();
             }
@@ -291,26 +249,17 @@ impl MenuBar {
 
             ui.separator();
 
-            if ui
-                .add(menu_item("Zoom In", "Ctrl++"))
-                .clicked()
-            {
+            if ui.add(menu_item("Zoom In", "Ctrl++")).clicked() {
                 self.events.push(MenuEvent::ZoomIn);
                 ui.close_menu();
             }
 
-            if ui
-                .add(menu_item("Zoom Out", "Ctrl+-"))
-                .clicked()
-            {
+            if ui.add(menu_item("Zoom Out", "Ctrl+-")).clicked() {
                 self.events.push(MenuEvent::ZoomOut);
                 ui.close_menu();
             }
 
-            if ui
-                .add(menu_item("Reset Zoom", "Ctrl+0"))
-                .clicked()
-            {
+            if ui.add(menu_item("Reset Zoom", "Ctrl+0")).clicked() {
                 self.events.push(MenuEvent::ZoomReset);
                 ui.close_menu();
             }
@@ -322,28 +271,19 @@ impl MenuBar {
             } else {
                 "Full Screen"
             };
-            if ui
-                .add(menu_item(fullscreen_label, "F11"))
-                .clicked()
-            {
+            if ui.add(menu_item(fullscreen_label, "F11")).clicked() {
                 self.events.push(MenuEvent::FullScreen);
                 ui.close_menu();
             }
 
             ui.separator();
 
-            if ui
-                .add(menu_item("View Page Source", "Ctrl+U"))
-                .clicked()
-            {
+            if ui.add(menu_item("View Page Source", "Ctrl+U")).clicked() {
                 self.events.push(MenuEvent::ViewSource);
                 ui.close_menu();
             }
 
-            if ui
-                .add(menu_item("Developer Tools", "F12"))
-                .clicked()
-            {
+            if ui.add(menu_item("Developer Tools", "F12")).clicked() {
                 self.events.push(MenuEvent::DevTools);
                 ui.close_menu();
             }
@@ -361,11 +301,14 @@ impl MenuBar {
 
                 if !state.available {
                     // Show grayed out for unimplemented protocols
-                    ui.add_enabled(false, egui::Button::new(format!("  {} (not available)", label)))
-                        .on_disabled_hover_text(format!(
-                            "{}\n\nNot yet implemented",
-                            protocol.description()
-                        ));
+                    ui.add_enabled(
+                        false,
+                        egui::Button::new(format!("  {} (not available)", label)),
+                    )
+                    .on_disabled_hover_text(format!(
+                        "{}\n\nNot yet implemented",
+                        protocol.description()
+                    ));
                 } else {
                     // Toggleable transport (all implemented transports can be toggled)
                     let mut enabled = state.enabled;
@@ -374,8 +317,7 @@ impl MenuBar {
                         .on_hover_text(protocol.description());
 
                     if response.clicked() {
-                        self.events
-                            .push(MenuEvent::TransportToggle(protocol));
+                        self.events.push(MenuEvent::TransportToggle(protocol));
                     }
                 }
             }
@@ -405,10 +347,7 @@ impl MenuBar {
                 ui.close_menu();
             }
 
-            if ui
-                .add(menu_item("Bookmark This Page", "Ctrl+D"))
-                .clicked()
-            {
+            if ui.add(menu_item("Bookmark This Page", "Ctrl+D")).clicked() {
                 self.events.push(MenuEvent::AddBookmark);
                 ui.close_menu();
             }
@@ -449,10 +388,7 @@ impl MenuBar {
 
             ui.separator();
 
-            if ui
-                .add(menu_item("Show All History", "Ctrl+H"))
-                .clicked()
-            {
+            if ui.add(menu_item("Show All History", "Ctrl+H")).clicked() {
                 self.events.push(MenuEvent::ShowHistory);
                 ui.close_menu();
             }
@@ -479,10 +415,7 @@ impl MenuBar {
     /// Help menu
     fn help_menu(&mut self, ui: &mut Ui) {
         ui.menu_button("Help", |ui| {
-            if ui
-                .add(menu_item("Keyboard Shortcuts", "Ctrl+/"))
-                .clicked()
-            {
+            if ui.add(menu_item("Keyboard Shortcuts", "Ctrl+/")).clicked() {
                 self.events.push(MenuEvent::KeyboardShortcuts);
                 ui.close_menu();
             }
@@ -554,7 +487,7 @@ mod tests {
         match event {
             MenuEvent::TransportToggle(protocol) => {
                 assert_eq!(protocol, TransportProtocol::Unix);
-            }
+            },
             _ => panic!("Wrong event type"),
         }
     }

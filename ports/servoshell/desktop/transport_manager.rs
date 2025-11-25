@@ -216,7 +216,10 @@ impl TransportManager {
 
     /// Check if a transport is available (implemented)
     pub fn is_available(&self, protocol: TransportProtocol) -> bool {
-        self.states.get(&protocol).map(|s| s.available).unwrap_or(false)
+        self.states
+            .get(&protocol)
+            .map(|s| s.available)
+            .unwrap_or(false)
     }
 
     /// Get all protocols with their states in display order
