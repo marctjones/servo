@@ -17,8 +17,7 @@ use log::{debug, error, info, warn};
 use notify_rust::Notification;
 use rfd::FileDialog;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
-use std::path::PathBuf;
+use serde_json::{Value, json};
 use thiserror::Error;
 
 #[derive(Error, Debug)]
@@ -107,7 +106,7 @@ impl NativeBridge {
             Err(e) => {
                 warn!("Failed to initialize clipboard: {}", e);
                 None
-            }
+            },
         };
 
         Self {
@@ -143,7 +142,7 @@ impl NativeBridge {
             Err(e) => {
                 error!("Bridge error: {}", e);
                 json!({ "error": e.to_string() })
-            }
+            },
         }
     }
 
@@ -178,7 +177,10 @@ impl NativeBridge {
         let dialog_result = match result {
             Some(paths) => FileDialogResult {
                 cancelled: false,
-                paths: paths.into_iter().map(|p| p.to_string_lossy().to_string()).collect(),
+                paths: paths
+                    .into_iter()
+                    .map(|p| p.to_string_lossy().to_string())
+                    .collect(),
             },
             None => FileDialogResult {
                 cancelled: true,

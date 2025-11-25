@@ -9,14 +9,15 @@ version = "1.0.0"
 
 [backend]
 # Command to start the backend server
-# Gunicorn will bind to the Unix socket specified below
-command = "gunicorn --bind unix:/tmp/hello-flask.sock --workers 1 app:app"
+# Uses a wrapper script to activate venv and start gunicorn
+command = "./run.sh"
 
 # Path to the Unix Domain Socket
 socket_path = "/tmp/hello-flask.sock"
 
 # Working directory for the backend process
-working_directory = "./backend"
+# Path is relative to where servoapp is run from
+working_directory = "ports/servoapp/examples/hello-flask"
 
 # Timeout in seconds to wait for the backend to start
 startup_timeout = 10

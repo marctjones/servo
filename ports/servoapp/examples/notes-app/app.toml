@@ -9,7 +9,7 @@ version = "1.0.0"
 
 [backend]
 # Command to start the Flask backend with native APIs
-command = "gunicorn --bind unix:/tmp/notes-app.sock --workers 1 --threads 2 app:app"
+command = "bash -c 'source .venv/bin/activate && gunicorn --bind unix:/tmp/notes-app.sock --workers 1 --threads 2 app:app'"
 
 # Path to the Unix Domain Socket
 socket_path = "/tmp/notes-app.sock"

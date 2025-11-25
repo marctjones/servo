@@ -21,7 +21,13 @@ use servoapp::{AppConfig, BackendProcess};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::Mutex;
+
+/// Initialize crypto provider for rustls
+fn init_crypto() {
+    rustls::crypto::aws_lc_rs::default_provider()
+        .install_default()
+        .expect("Error initializing crypto provider");
+}
 
 /// ServoApp - Language-agnostic desktop application framework
 #[derive(Parser, Debug)]
@@ -77,6 +83,9 @@ fn main() {
         .format_timestamp(None)
         .init();
 
+    // Initialize crypto provider for rustls (must be done before Servo)
+    init_crypto();
+
     // Run the application
     if let Err(e) = run(cli) {
         error!("Application error: {}", e);
@@ -118,7 +127,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
 
     // Start backend process
     info!("Starting backend: {}", config.backend.command);
-    let mut backend = BackendProcess::spawn(&config.backend)?;
+    let backend = BackendProcess::spawn(&config.backend)?;
 
     // Wait for socket to be ready
     let timeout = Duration::from_secs(config.backend.startup_timeout);
@@ -159,10 +168,10 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         Ok(()) => {
             info!("Goodbye!");
             Ok(())
-        }
+        },
         Err(e) => {
             error!("Window error: {}", e);
             Err(e.into())
-        }
+        },
     }
 }

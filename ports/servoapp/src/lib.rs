@@ -52,4 +52,4 @@ pub use bridge::{BridgeError, NativeBridge};
 pub use config::{AppConfig, ConfigError};
 pub use health::{HealthChecker, HealthCheckerConfig, HealthError, HealthStatus};
 pub use process::{BackendProcess, ProcessError};
-pub use window::{run, ServoApp, ServoAppEvent, ServoAppWindow, WindowError};
+pub use window::{ServoApp, ServoAppEvent, ServoAppWindow, WindowError, run};

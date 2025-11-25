@@ -7,14 +7,13 @@
 use crate::config::BackendConfig;
 use crate::process::{BackendProcess, ProcessError};
 use http_body_util::Empty;
-use hyper::body::Bytes;
 use hyper::Request;
+use hyper::body::Bytes;
 use hyper_util::client::legacy::Client;
-use hyper_util::rt::TokioExecutor;
 use hyperlocal::{UnixClientExt, UnixConnector, Uri};
 use log::{debug, error, info, warn};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 use thiserror::Error;
 use tokio::sync::Mutex;
@@ -115,14 +114,15 @@ impl HealthChecker {
             while running.load(Ordering::SeqCst) {
                 interval.tick().await;
 
-                let health_result = check_health(&config.socket_path, &config.endpoint, config.timeout).await;
+                let health_result =
+                    check_health(&config.socket_path, &config.endpoint, config.timeout).await;
 
                 match health_result {
                     Ok(true) => {
                         debug!("Health check passed");
                         *status.lock().unwrap() = HealthStatus::Healthy;
                         restart_count.store(0, Ordering::SeqCst);
-                    }
+                    },
                     Ok(false) | Err(_) => {
                         warn!("Health check failed");
                         *status.lock().unwrap() = HealthStatus::Unhealthy;
@@ -142,7 +142,7 @@ impl HealthChecker {
                                 info!("Backend restarted successfully");
                             }
                         }
-                    }
+                    },
                 }
             }
 
@@ -167,7 +167,11 @@ impl HealthChecker {
 }
 
 /// Perform a health check against the backend
-async fn check_health(socket_path: &str, endpoint: &str, timeout: Duration) -> Result<bool, HealthError> {
+async fn check_health(
+    socket_path: &str,
+    endpoint: &str,
+    timeout: Duration,
+) -> Result<bool, HealthError> {
     let client: Client<UnixConnector, Empty<Bytes>> = Client::unix();
 
     let uri = Uri::new(socket_path, endpoint);
@@ -185,15 +189,15 @@ async fn check_health(socket_path: &str, endpoint: &str, timeout: Duration) -> R
             let status = response.status();
             debug!("Health check response: {}", status);
             Ok(status.is_success())
-        }
+        },
         Ok(Err(e)) => {
             debug!("Health check request failed: {}", e);
             Err(HealthError::CheckFailed(e.to_string()))
-        }
+        },
         Err(_) => {
             debug!("Health check timed out");
             Err(HealthError::NotResponding)
-        }
+        },
     }
 }
 

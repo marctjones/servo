@@ -6,21 +6,19 @@
 
 use crate::bridge::NativeBridge;
 use crate::config::AppConfig;
-use euclid::{Point2D, Scale, Size2D};
+use euclid::{Box2D, Point2D, Scale, Size2D};
 use log::{debug, error, info};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
-use servo::servo_url::ServoUrl;
-use servo::{
-    Cursor, InputEvent, KeyState, Modifiers,
-    MouseButton, MouseButtonAction, MouseButtonEvent, MouseMoveEvent,
-    OffscreenRenderingContext, RenderingContext, Servo, ServoBuilder,
-    WebView, WebViewBuilder, WebViewDelegate, WheelDelta, WheelEvent, WheelMode,
-    WindowRenderingContext, KeyboardEvent as ServoKeyboardEvent,
-    Code, Location, LoadStatus,
-};
 use servo::config::opts::Opts;
 use servo::config::prefs::Preferences;
+use servo::servo_url::ServoUrl;
 use servo::user_content_manager::UserContentManager;
+use servo::{
+    Code, Cursor, InputEvent, Key, KeyState, KeyboardEvent as ServoKeyboardEvent, LoadStatus,
+    Location, Modifiers, MouseButton, MouseButtonAction, MouseButtonEvent, MouseMoveEvent,
+    NamedKey, OffscreenRenderingContext, RenderingContext, Servo, ServoBuilder, WebView,
+    WebViewBuilder, WebViewDelegate, WheelDelta, WheelEvent, WheelMode, WindowRenderingContext,
+};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -101,7 +99,7 @@ impl ServoAppDelegate {
 }
 
 impl WebViewDelegate for ServoAppDelegate {
-    fn notify_url_changed(&self, _webview: WebView, url: servo::url::Url) {
+    fn notify_url_changed(&self, _webview: WebView, url: url::Url) {
         debug!("URL changed: {}", url);
         *self.url.borrow_mut() = url.to_string();
     }
@@ -121,7 +119,7 @@ impl WebViewDelegate for ServoAppDelegate {
         debug!("Load status: {:?}", status);
     }
 
-    fn notify_history_changed(&self, _webview: WebView, _entries: Vec<servo::url::Url>, _current: usize) {
+    fn notify_history_changed(&self, _webview: WebView, _entries: Vec<url::Url>, _current: usize) {
         debug!("History changed");
     }
 }
@@ -169,13 +167,17 @@ impl ServoAppWindow {
         // Create window rendering context (renders to screen)
         let window_rendering_context = Rc::new(
             WindowRenderingContext::new(display_handle, window_handle, winit_window.inner_size())
-                .map_err(|_| WindowError::RenderingContext("Failed to create window rendering context".to_string()))?,
+                .map_err(|_| {
+                WindowError::RenderingContext(
+                    "Failed to create window rendering context".to_string(),
+                )
+            })?,
         );
 
         // Make context current (required before GL operations)
-        window_rendering_context
-            .make_current()
-            .map_err(|_| WindowError::RenderingContext("Failed to make context current".to_string()))?;
+        window_rendering_context.make_current().map_err(|_| {
+            WindowError::RenderingContext("Failed to make context current".to_string())
+        })?;
 
         // Create offscreen rendering context (Servo renders here)
         let rendering_context =
@@ -266,7 +268,8 @@ impl ServoAppWindow {
 
     /// Update cursor position
     pub fn set_cursor_pos(&self, position: PhysicalPosition<f64>) {
-        self.cursor_pos.set(Point2D::new(position.x as f32, position.y as f32));
+        self.cursor_pos
+            .set(Point2D::new(position.x as f32, position.y as f32));
     }
 
     /// Get current cursor position
@@ -313,10 +316,7 @@ pub struct ServoApp {
 }
 
 impl ServoApp {
-    pub fn new(
-        config: AppConfig,
-        event_loop: &EventLoop<ServoAppEvent>,
-    ) -> Self {
+    pub fn new(config: AppConfig, event_loop: &EventLoop<ServoAppEvent>) -> Self {
         // Create default opts and preferences
         let opts = Opts::default();
         let preferences = Preferences::default();
@@ -362,7 +362,7 @@ impl ApplicationHandler<ServoAppEvent> for ServoApp {
                 error!("Failed to create window: {}", e);
                 event_loop.exit();
                 return;
-            }
+            },
         };
 
         // Take the waker
@@ -372,7 +372,7 @@ impl ApplicationHandler<ServoAppEvent> for ServoApp {
                 error!("Waker already consumed");
                 event_loop.exit();
                 return;
-            }
+            },
         };
 
         // Initialize Servo
@@ -387,30 +387,45 @@ impl ApplicationHandler<ServoAppEvent> for ServoApp {
             .event_loop_waker(waker)
             .build();
 
-        servo.setup_logging();
+        // Note: Don't call servo.setup_logging() here - logging is already initialized in main
 
         // Create webview with the backend URL
+        // Use TransportUrl to parse transport-aware URLs like http::unix///path
         let url_string = self.config.backend_url();
-        let url = match ServoUrl::parse(&url_string) {
-            Ok(u) => u,
-            Err(e) => {
-                error!("Failed to parse URL '{}': {}", url_string, e);
-                event_loop.exit();
-                return;
-            }
-        };
+        let (url, transport, socket_path) =
+            match net::transport_url::TransportUrl::parse(&url_string) {
+                Ok(transport_url) => {
+                    let transport = transport_url.transport().clone();
+                    let socket_path = transport_url.unix_socket_path().map(|s| s.to_string());
+                    let url = transport_url.into_url();
+                    (url, Some(transport), socket_path)
+                },
+                Err(e) => {
+                    error!("Failed to parse URL '{}': {}", url_string, e);
+                    event_loop.exit();
+                    return;
+                },
+            };
 
-        info!("Loading URL: {}", url);
+        info!(
+            "Loading URL: {} with transport {:?}, socket_path {:?}",
+            url, transport, socket_path
+        );
 
+        // Create webview with the actual URL and transport info
         let webview = WebViewBuilder::new(&servo)
             .url(url.into_url())
+            .transport(
+                transport.unwrap_or(net::transport_url::Transport::Tcp),
+                socket_path,
+            )
             .hidpi_scale_factor(Scale::new(window.hidpi_factor() as f32))
             .delegate(self.delegate.clone())
             .build();
 
         // Resize webview to window size
         let size = window.size();
-        let rect = euclid::Rect::new(
+        let rect = Box2D::from_origin_and_size(
             Point2D::origin(),
             Size2D::new(size.width as f32, size.height as f32),
         );
@@ -418,7 +433,7 @@ impl ApplicationHandler<ServoAppEvent> for ServoApp {
 
         // Store everything
         self.servo = Some(servo);
-        self.webview = Some(webview);
+        self.webview = Some(webview.clone());
         self.window = Some(window.clone());
 
         // Show window
@@ -441,55 +456,53 @@ impl ApplicationHandler<ServoAppEvent> for ServoApp {
                     self.animating.set(!servo.spin_event_loop());
                 }
                 self.paint();
-            }
+            },
 
             WindowEvent::Resized(size) => {
                 if let Some(ref window) = self.window {
                     window.resize(size);
                     if let Some(ref webview) = self.webview {
-                        let rect = euclid::Rect::new(
+                        let rect = Box2D::from_origin_and_size(
                             Point2D::origin(),
                             Size2D::new(size.width as f32, size.height as f32),
                         );
                         webview.move_resize(rect);
                     }
                 }
-            }
+            },
 
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 if let Some(ref window) = self.window {
                     window.hidpi_factor.set(scale_factor);
                 }
-            }
+            },
 
             WindowEvent::CloseRequested => {
                 info!("Close requested");
                 event_loop.exit();
-            }
+            },
 
-            WindowEvent::Focused(focused) => {
-                if let Some(ref webview) = self.webview {
-                    webview.notify_focus(focused);
-                }
-            }
+            WindowEvent::Focused(_focused) => {
+                // Focus is handled at the app level, not webview level
+            },
 
             WindowEvent::ModifiersChanged(modifiers) => {
                 if let Some(ref window) = self.window {
                     window.set_modifiers(modifiers.state());
                 }
-            }
+            },
 
             WindowEvent::CursorMoved { position, .. } => {
                 if let Some(ref window) = self.window {
                     window.set_cursor_pos(position);
                     let point = window.cursor_pos();
                     if let Some(ref webview) = self.webview {
-                        webview.notify_input_event(InputEvent::MouseMove(MouseMoveEvent {
-                            point: point.cast_unit(),
-                        }));
+                        webview.notify_input_event(InputEvent::MouseMove(MouseMoveEvent::new(
+                            point.into(),
+                        )));
                     }
                 }
-            }
+            },
 
             WindowEvent::MouseInput { state, button, .. } => {
                 if let Some(ref window) = self.window {
@@ -507,14 +520,14 @@ impl ApplicationHandler<ServoAppEvent> for ServoApp {
                     };
                     let point = window.cursor_pos();
                     if let Some(ref webview) = self.webview {
-                        webview.notify_input_event(InputEvent::MouseButton(MouseButtonEvent {
+                        webview.notify_input_event(InputEvent::MouseButton(MouseButtonEvent::new(
                             action,
-                            button: servo_button,
-                            point: point.cast_unit(),
-                        }));
+                            servo_button,
+                            point.into(),
+                        )));
                     }
                 }
-            }
+            },
 
             WindowEvent::MouseWheel { delta, .. } => {
                 if let Some(ref window) = self.window {
@@ -524,18 +537,19 @@ impl ApplicationHandler<ServoAppEvent> for ServoApp {
                     };
                     let point = window.cursor_pos();
                     if let Some(ref webview) = self.webview {
-                        webview.notify_input_event(InputEvent::Wheel(WheelEvent {
-                            delta: WheelDelta {
-                                x: dx,
-                                y: dy,
-                                z: 0.0,
-                                mode: WheelMode::DeltaPixel,
-                            },
-                            point: point.cast_unit(),
-                        }));
+                        let wheel_delta = WheelDelta {
+                            x: dx,
+                            y: dy,
+                            z: 0.0,
+                            mode: WheelMode::DeltaPixel,
+                        };
+                        webview.notify_input_event(InputEvent::Wheel(WheelEvent::new(
+                            wheel_delta,
+                            point.into(),
+                        )));
                     }
                 }
-            }
+            },
 
             WindowEvent::KeyboardInput { event, .. } => {
                 if let Some(ref webview) = self.webview {
@@ -551,47 +565,47 @@ impl ApplicationHandler<ServoAppEvent> for ServoApp {
                         .map(|w| w.modifiers())
                         .unwrap_or(Modifiers::empty());
 
-                    // Create keyboard event using keyboard_types
+                    // Create keyboard event using servo's Key type
                     let key = match event.logical_key {
-                        winit::keyboard::Key::Character(ref c) => keyboard_types::Key::Character(c.to_string()),
+                        winit::keyboard::Key::Character(ref c) => Key::Character(c.to_string()),
                         winit::keyboard::Key::Named(named) => match named {
-                            winit::keyboard::NamedKey::Enter => keyboard_types::Key::Enter,
-                            winit::keyboard::NamedKey::Tab => keyboard_types::Key::Tab,
-                            winit::keyboard::NamedKey::Space => keyboard_types::Key::Character(" ".to_string()),
-                            winit::keyboard::NamedKey::Backspace => keyboard_types::Key::Backspace,
-                            winit::keyboard::NamedKey::Escape => keyboard_types::Key::Escape,
-                            winit::keyboard::NamedKey::ArrowLeft => keyboard_types::Key::ArrowLeft,
-                            winit::keyboard::NamedKey::ArrowRight => keyboard_types::Key::ArrowRight,
-                            winit::keyboard::NamedKey::ArrowUp => keyboard_types::Key::ArrowUp,
-                            winit::keyboard::NamedKey::ArrowDown => keyboard_types::Key::ArrowDown,
-                            winit::keyboard::NamedKey::Home => keyboard_types::Key::Home,
-                            winit::keyboard::NamedKey::End => keyboard_types::Key::End,
-                            winit::keyboard::NamedKey::PageUp => keyboard_types::Key::PageUp,
-                            winit::keyboard::NamedKey::PageDown => keyboard_types::Key::PageDown,
-                            winit::keyboard::NamedKey::Delete => keyboard_types::Key::Delete,
-                            winit::keyboard::NamedKey::Insert => keyboard_types::Key::Insert,
-                            _ => keyboard_types::Key::Unidentified,
+                            winit::keyboard::NamedKey::Enter => Key::Named(NamedKey::Enter),
+                            winit::keyboard::NamedKey::Tab => Key::Named(NamedKey::Tab),
+                            winit::keyboard::NamedKey::Space => Key::Character(" ".to_string()),
+                            winit::keyboard::NamedKey::Backspace => Key::Named(NamedKey::Backspace),
+                            winit::keyboard::NamedKey::Escape => Key::Named(NamedKey::Escape),
+                            winit::keyboard::NamedKey::ArrowLeft => Key::Named(NamedKey::ArrowLeft),
+                            winit::keyboard::NamedKey::ArrowRight => {
+                                Key::Named(NamedKey::ArrowRight)
+                            },
+                            winit::keyboard::NamedKey::ArrowUp => Key::Named(NamedKey::ArrowUp),
+                            winit::keyboard::NamedKey::ArrowDown => Key::Named(NamedKey::ArrowDown),
+                            winit::keyboard::NamedKey::Home => Key::Named(NamedKey::Home),
+                            winit::keyboard::NamedKey::End => Key::Named(NamedKey::End),
+                            winit::keyboard::NamedKey::PageUp => Key::Named(NamedKey::PageUp),
+                            winit::keyboard::NamedKey::PageDown => Key::Named(NamedKey::PageDown),
+                            winit::keyboard::NamedKey::Delete => Key::Named(NamedKey::Delete),
+                            winit::keyboard::NamedKey::Insert => Key::Named(NamedKey::Insert),
+                            _ => Key::Named(NamedKey::Unidentified),
                         },
-                        _ => keyboard_types::Key::Unidentified,
+                        _ => Key::Named(NamedKey::Unidentified),
                     };
 
-                    let keyboard_event = keyboard_types::KeyboardEvent {
+                    let keyboard_event = ServoKeyboardEvent::new_without_event(
                         state,
                         key,
-                        code: Code::Unidentified,
-                        location: Location::Standard,
+                        Code::Unidentified,
+                        Location::Standard,
                         modifiers,
-                        repeat: event.repeat,
-                        is_composing: false,
-                    };
+                        event.repeat,
+                        false,
+                    );
 
-                    webview.notify_input_event(InputEvent::Keyboard(ServoKeyboardEvent {
-                        event: keyboard_event,
-                    }));
+                    webview.notify_input_event(InputEvent::Keyboard(keyboard_event));
                 }
-            }
+            },
 
-            _ => {}
+            _ => {},
         }
 
         // Update control flow
@@ -613,7 +627,7 @@ impl ApplicationHandler<ServoAppEvent> for ServoApp {
                 if let Some(ref window) = self.window {
                     window.request_redraw();
                 }
-            }
+            },
         }
 
         // Update control flow

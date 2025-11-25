@@ -18,7 +18,8 @@ fn test_load_hello_flask_config() {
 
     assert_eq!(config.app.name, "Hello Flask");
     assert_eq!(config.backend.socket_path, "/tmp/hello-flask.sock");
-    assert!(config.backend.command.contains("gunicorn"));
+    // Command uses a wrapper script that activates venv and runs gunicorn
+    assert!(config.backend.command.contains("run.sh"));
     assert_eq!(config.window.width, 800);
     assert_eq!(config.window.height, 600);
     assert_eq!(config.ui.entry_point, "/");
