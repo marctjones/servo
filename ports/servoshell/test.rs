@@ -91,15 +91,20 @@ fn test_url(input: &str, location: &str, cmdline_if_exists: &str, cmdline_otherw
     assert_eq!(
         location_bar_input_to_url(input, "https://duckduckgo.com/html/?q=%s")
             .unwrap()
+            .0
             .into_string(),
         location
     );
     assert_eq!(
-        get_default_url(Some(input), FAKE_CWD, |_| true, &Default::default()).into_string(),
+        get_default_url(Some(input), FAKE_CWD, |_| true, &Default::default())
+            .0
+            .into_string(),
         cmdline_if_exists
     );
     assert_eq!(
-        get_default_url(Some(input), FAKE_CWD, |_| false, &Default::default()).into_string(),
+        get_default_url(Some(input), FAKE_CWD, |_| false, &Default::default())
+            .0
+            .into_string(),
         cmdline_otherwise
     );
 }

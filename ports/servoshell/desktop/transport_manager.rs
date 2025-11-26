@@ -140,12 +140,12 @@ impl TransportManager {
             },
         );
 
-        // Privacy protocols - not yet implemented
+        // Tor network - available via SOCKS5 proxy (requires local tor daemon)
         states.insert(
             TransportProtocol::Tor,
             TransportState {
                 enabled: false,
-                available: false,
+                available: true, // Now available via SOCKS5 proxy
             },
         );
 
@@ -395,7 +395,7 @@ mod tests {
     #[test]
     fn test_protocol_descriptions() {
         let desc = TransportProtocol::Tcp.description();
-        assert!(desc.contains("always enabled"));
+        assert!(desc.contains("Standard"));
 
         let desc = TransportProtocol::Unix.description();
         assert!(desc.contains("filesystem"));

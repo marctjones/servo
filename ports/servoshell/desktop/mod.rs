@@ -7,6 +7,7 @@
 mod accelerated_gl_media;
 pub(crate) mod app;
 mod app_state;
+pub mod bookmarks;
 pub(crate) mod cli;
 mod components;
 mod dialog;

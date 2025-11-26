@@ -60,6 +60,7 @@ use crate::http_cache::HttpCache;
 use crate::http_loader::{HttpState, http_redirect_fetch};
 use crate::protocols::ProtocolRegistry;
 use crate::request_interceptor::RequestInterceptor;
+use crate::tor_connector::TorManager;
 use crate::websocket_loader::create_handshake_request;
 
 /// Load a file with CA certificate and produce a RootCertStore with the results.
@@ -198,6 +199,9 @@ fn create_http_states(
     // Always create Unix client for extended URL spec support
     let unix_client = Some(create_unix_http_client());
 
+    // Create shared Tor manager for anonymous browsing
+    let tor_manager = ServoArc::new(TorManager::new());
+
     let override_manager = CertificateErrorOverrideManager::new();
     let http_state = HttpState {
         hsts_list: RwLock::new(hsts_list),
@@ -212,6 +216,7 @@ fn create_http_states(
             override_manager.clone(),
         )),
         unix_client: unix_client.clone(),
+        tor_manager: tor_manager.clone(),
         override_manager,
         embedder_proxy: Mutex::new(embedder_proxy.clone()),
     };
@@ -230,6 +235,7 @@ fn create_http_states(
             override_manager.clone(),
         )),
         unix_client,
+        tor_manager,
         override_manager,
         embedder_proxy: Mutex::new(embedder_proxy),
     };

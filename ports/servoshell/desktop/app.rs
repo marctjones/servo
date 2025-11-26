@@ -346,6 +346,26 @@ impl App {
                     minibrowser.update_location_dirty(false);
                     state.close_webview(id);
                 },
+                MinibrowserEvent::NavigateToBookmark(url) => {
+                    minibrowser.update_location_dirty(false);
+                    let Some((parsed_url, transport, socket_path)) =
+                        location_bar_input_to_url(&url, &self.servoshell_preferences.searchpage)
+                    else {
+                        warn!("failed to parse bookmark URL");
+                        break;
+                    };
+                    if let Some(focused_webview) = state.focused_webview() {
+                        if let Some(transport) = transport {
+                            focused_webview.load_with_transport(
+                                parsed_url.into_url(),
+                                transport,
+                                socket_path,
+                            );
+                        } else {
+                            focused_webview.load(parsed_url.into_url());
+                        }
+                    }
+                },
             }
         }
     }

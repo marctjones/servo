@@ -276,6 +276,19 @@ impl TransportUrl {
         self.transport == Transport::Unix
     }
 
+    /// Is this a Tor URL (explicit tor transport or .onion address)?
+    pub fn is_tor(&self) -> bool {
+        self.transport == Transport::Tor || self.is_onion_address()
+    }
+
+    /// Is this a .onion hidden service address?
+    pub fn is_onion_address(&self) -> bool {
+        self.url
+            .host_str()
+            .map(|h| h.ends_with(".onion"))
+            .unwrap_or(false)
+    }
+
     /// For Unix sockets, get the socket path
     pub fn unix_socket_path(&self) -> Option<&str> {
         self.unix_socket_path.as_deref()

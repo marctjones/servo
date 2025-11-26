@@ -17,6 +17,8 @@ pub enum Transport {
     Unix,
     /// Future: QUIC transport
     Quic,
+    /// Tor network (anonymous routing via Arti)
+    Tor,
 }
 
 impl Transport {
@@ -26,8 +28,19 @@ impl Transport {
             "tcp" => Some(Transport::Tcp),
             "unix" | "uds" | "ipc" => Some(Transport::Unix),
             "quic" => Some(Transport::Quic),
+            "tor" | "onion" => Some(Transport::Tor),
             _ => None,
         }
+    }
+
+    /// Check if this is an anonymous transport
+    pub fn is_anonymous(&self) -> bool {
+        matches!(self, Transport::Tor)
+    }
+
+    /// Check if this transport requires special handling for .onion addresses
+    pub fn supports_onion(&self) -> bool {
+        matches!(self, Transport::Tor)
     }
 }
 
@@ -37,6 +50,7 @@ impl fmt::Display for Transport {
             Transport::Tcp => write!(f, "tcp"),
             Transport::Unix => write!(f, "unix"),
             Transport::Quic => write!(f, "quic"),
+            Transport::Tor => write!(f, "tor"),
         }
     }
 }

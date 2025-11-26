@@ -110,6 +110,8 @@ pub struct HttpState {
     pub client: Client<Connector, crate::connector::BoxedBody>,
     /// Unix domain socket client for local IPC connections
     pub unix_client: Option<Client<hyperlocal::UnixConnector, crate::connector::BoxedBody>>,
+    /// Tor network client manager for anonymous browsing
+    pub tor_manager: Arc<crate::tor_connector::TorManager>,
     pub override_manager: CertificateErrorOverrideManager,
     pub embedder_proxy: Mutex<EmbedderProxy>,
 }
@@ -2066,22 +2068,92 @@ async fn http_network_fetch(
             (Decoder::detect(response, url.is_secure_scheme()), None)
         },
         _ => {
-            // Check if this URL uses Unix socket transport
+            // Check if this URL uses Unix socket or Tor transport
             // Use transport info from request instead of re-parsing URL
             use crate::transport_url::Transport;
             use std::path::PathBuf;
 
             let is_unix_socket = request.transport == Transport::Unix;
+            let is_tor = request.transport == Transport::Tor
+                || url
+                    .host_str()
+                    .map(|h| h.ends_with(".onion"))
+                    .unwrap_or(false);
 
             debug!(
-                "UDS check: url={}, transport={:?}, socket_path={:?}, unix_client={}",
+                "Transport check: url={}, transport={:?}, socket_path={:?}, unix_client={}, is_tor={}",
                 url,
                 request.transport,
                 request.unix_socket_path,
-                context.state.unix_client.is_some()
+                context.state.unix_client.is_some(),
+                is_tor
             );
 
-            let (res, msg) = if is_unix_socket && context.state.unix_client.is_some() {
+            let (res, msg) = if is_tor {
+                // Tor network request path
+                let tor_manager = &context.state.tor_manager;
+
+                // Check if Tor is ready
+                let tor_status = tor_manager.status().await;
+                if !tor_status.is_ready() {
+                    // If requesting .onion, Tor must be enabled
+                    if url
+                        .host_str()
+                        .map(|h| h.ends_with(".onion"))
+                        .unwrap_or(false)
+                    {
+                        warn!("Tor not ready for .onion request: {:?}", tor_status);
+                        return Response::network_error(NetworkError::Internal(format!(
+                            "Tor network not ready (status: {}). Enable Tor to access .onion sites.",
+                            tor_status.display_name()
+                        )));
+                    }
+
+                    // For regular sites with explicit tor transport, also require Tor
+                    if request.transport == Transport::Tor {
+                        warn!(
+                            "Tor not ready for explicit Tor transport request: {:?}",
+                            tor_status
+                        );
+                        return Response::network_error(NetworkError::Internal(format!(
+                            "Tor network not ready (status: {}). Please wait for Tor to connect.",
+                            tor_status.display_name()
+                        )));
+                    }
+
+                    // Fall through to regular TCP for non-onion sites when Tor not ready
+                    // (This shouldn't happen with proper transport setting, but handle gracefully)
+                }
+
+                // Connect through Tor SOCKS5 proxy
+                let host = url.host_str().unwrap_or("localhost").to_string();
+                let port = url
+                    .port()
+                    .unwrap_or(if url.scheme() == "https" { 443 } else { 80 });
+
+                debug!("Connecting via Tor to {}:{}", host, port);
+
+                match tor_manager.connect(&host, port).await {
+                    Ok(_stream) => {
+                        info!("Tor connection established to {}:{}", host, port);
+
+                        // For now, return a placeholder indicating Tor connection works
+                        // Full HTTP request handling over Tor stream requires more integration
+                        // TODO: Implement full HTTP request/response over TcpStream via Tor
+                        return Response::network_error(NetworkError::Internal(format!(
+                            "Tor connection to {}:{} successful but HTTP over Tor not yet fully implemented",
+                            host, port
+                        )));
+                    },
+                    Err(e) => {
+                        warn!("Tor connection failed to {}:{}: {}", host, port, e);
+                        return Response::network_error(NetworkError::Internal(format!(
+                            "Failed to connect via Tor: {}",
+                            e
+                        )));
+                    },
+                }
+            } else if is_unix_socket && context.state.unix_client.is_some() {
                 // Unix socket request path
                 let unix_client = context.state.unix_client.as_ref().unwrap();
 

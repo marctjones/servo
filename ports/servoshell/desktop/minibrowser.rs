@@ -27,6 +27,9 @@ use winit::event_loop::ActiveEventLoop;
 use winit::window::Window;
 
 use super::app_state::RunningAppState;
+use super::bookmarks::{
+    BookmarkStar, BookmarkStarEvent, BookmarkStore, BookmarksBar, BookmarksBarEvent,
+};
 use super::components::tab_bar::TabEvent;
 use super::components::toolbar::ToolbarEvent;
 use super::components::{TabBar, Toolbar, UrlBar};
@@ -79,6 +82,12 @@ pub struct Minibrowser {
     url_bar: UrlBar,
     tab_bar: TabBar,
     toolbar: Toolbar,
+
+    /// Bookmark system
+    bookmark_store: BookmarkStore,
+    bookmark_star: BookmarkStar,
+    bookmarks_bar: BookmarksBar,
+    show_bookmarks_bar: bool,
 }
 
 pub enum MinibrowserEvent {
@@ -90,6 +99,8 @@ pub enum MinibrowserEvent {
     ReloadAll,
     NewWebView,
     CloseWebView(WebViewId),
+    /// Navigate to a bookmarked URL
+    NavigateToBookmark(String),
 }
 
 fn truncate_with_ellipsis(input: &str, max_length: usize) -> String {
@@ -153,6 +164,16 @@ impl Minibrowser {
         let tab_bar = TabBar::new(theme.clone());
         let toolbar = Toolbar::new(theme.clone());
 
+        // Initialize bookmark system
+        let bookmark_store = BookmarkStore::load_or_create(BookmarkStore::default_storage_path())
+            .unwrap_or_else(|e| {
+                log::warn!("Failed to load bookmarks: {}. Creating new store.", e);
+                BookmarkStore::load_or_create(BookmarkStore::default_storage_path())
+                    .expect("Failed to create bookmark store")
+            });
+        let bookmark_star = BookmarkStar::new(theme.clone());
+        let bookmarks_bar = BookmarksBar::new(theme.clone());
+
         Self {
             rendering_context,
             context,
@@ -172,6 +193,10 @@ impl Minibrowser {
             url_bar,
             tab_bar,
             toolbar,
+            bookmark_store,
+            bookmark_star,
+            bookmarks_bar,
+            show_bookmarks_bar: true,
         }
     }
 
@@ -389,6 +414,33 @@ impl Minibrowser {
 
                                     ui.add_space(self.theme.spacing.sm);
 
+                                    // Bookmark star
+                                    if let Some(star_event) =
+                                        self.bookmark_star.show(ui, location, &self.bookmark_store)
+                                    {
+                                        match star_event {
+                                            BookmarkStarEvent::AddBookmark => {
+                                                // Add bookmark to bookmarks bar
+                                                let title = state
+                                                    .focused_webview()
+                                                    .and_then(|wv| wv.page_title())
+                                                    .unwrap_or_else(|| location.to_string());
+                                                self.bookmark_store
+                                                    .quick_add_to_bar(title, location.clone());
+                                                let _ = self.bookmark_store.save();
+                                            },
+                                            BookmarkStarEvent::RemoveBookmark(id) => {
+                                                self.bookmark_store.remove_bookmark(id);
+                                                let _ = self.bookmark_store.save();
+                                            },
+                                            BookmarkStarEvent::EditBookmark(_id) => {
+                                                // TODO: Open edit dialog
+                                            },
+                                        }
+                                    }
+
+                                    ui.add_space(self.theme.spacing.sm);
+
                                     // Modern URL bar with transport awareness
                                     let mut on_go = None;
                                     let mut on_reload = false;
@@ -458,6 +510,42 @@ impl Minibrowser {
                         }
                     }
                 });
+
+            // Bookmarks bar (optional, below tabs)
+            if self.show_bookmarks_bar {
+                let has_bookmarks = !self.bookmark_store.get_bookmarks_bar().is_empty();
+                if has_bookmarks {
+                    TopBottomPanel::top("bookmarks_bar")
+                        .frame(
+                            egui::Frame::default()
+                                .fill(self.theme.colors.surface)
+                                .inner_margin(egui::Margin::symmetric(
+                                    self.theme.spacing.sm as i8,
+                                    2,
+                                )),
+                        )
+                        .show(ctx, |ui| {
+                            if let Some(bar_event) =
+                                self.bookmarks_bar.show(ui, &self.bookmark_store)
+                            {
+                                match bar_event {
+                                    BookmarksBarEvent::Navigate(url) => {
+                                        event_queue.push(MinibrowserEvent::NavigateToBookmark(url));
+                                    },
+                                    BookmarksBarEvent::OpenFolder(_folder_id) => {
+                                        // TODO: Show folder contents in dropdown
+                                    },
+                                    BookmarksBarEvent::AddBookmark => {
+                                        // TODO: Open add bookmark dialog
+                                    },
+                                    BookmarksBarEvent::EditBookmark(_id) => {
+                                        // TODO: Open edit bookmark dialog
+                                    },
+                                }
+                            }
+                        });
+                }
+            }
 
             // The toolbar height is where the Context’s available rect starts.
             // For reasons that are unclear, the TopBottomPanel’s ui cursor exceeds this by one egui

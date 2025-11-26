@@ -20,6 +20,7 @@ pub mod protocols;
 pub mod request_interceptor;
 pub mod resource_thread;
 pub mod subresource_integrity;
+pub mod tor_connector;
 pub mod transport_url;
 pub mod unix_connector;
 mod websocket_loader;

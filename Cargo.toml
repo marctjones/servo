@@ -26,6 +26,10 @@ rust-version = "1.86.0"
 [workspace.dependencies]
 accountable-refcell = "0.2.2"
 aes = "0.8.4"
+# Note: arti-client commented out due to dependency conflict with stylo crate
+# arti-client = { version = "0.36.0", default-features = false, features = ["tokio", "rustls"] }
+# tor-rtcompat = { version = "0.36.0", features = ["tokio", "rustls"] }
+# Using SOCKS5 proxy approach instead for Tor integration
 aes-gcm = "0.10.3"
 aes-kw = { version = "0.2.1", features = ["alloc"] }
 app_units = "0.7"
