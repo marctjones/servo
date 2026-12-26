@@ -2237,6 +2237,23 @@ async fn http_network_fetch(
 
     // Step 6. Let newConnection be "yes" if forceNewConnection is true; otherwise "no".
 
+    // An installed embedder network owns the HTTP hop. CORS, cookies, and
+    // redirect following stay in this loader and run on the returned response.
+    if !matches!(request.mode, RequestMode::WebSocket { .. }) {
+        if crate::network_hook::installed().is_some() {
+            let response = crate::network_hook::fetch_response(request).await;
+            if credentials_flag {
+                set_cookies_from_headers(&url, &response.headers, &context.state.cookie_jar);
+            }
+            context
+                .state
+                .hsts_list
+                .write()
+                .update_hsts_list_from_response(&url, &response.headers);
+            return response;
+        }
+    }
+
     // Step 7. Switch on request’s mode:
     let (response_stream, msg) = match &request.mode {
         // Let connection be the result of obtaining a WebSocket connection, given request’s current URL.

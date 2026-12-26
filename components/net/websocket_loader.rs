@@ -317,6 +317,13 @@ pub(crate) async fn start_websocket(
 ) -> Result<Response, Error> {
     trace!("starting WS connection to {}", client.url());
 
+    if crate::network_hook::installed().is_some() {
+        return Err(Error::Io(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "WebSocket loads go through the embedder network",
+        )));
+    }
+
     let initiated_close = Arc::new(AtomicBool::new(false));
     let mut dom_receiver = setup_dom_listener(dom_action_receiver, initiated_close.clone());
 

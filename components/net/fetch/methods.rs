@@ -1136,11 +1136,19 @@ async fn scheme_fetch(
             .await
         },
 
+        "file" if crate::network_hook::installed().is_some() => {
+            embedder_file_fetch(request).await
+        },
+
         _ => match context.protocols.get(scheme) {
             Some(handler) => handler.load(request, done_chan, context).await,
             None => Response::network_error(NetworkError::UnsupportedScheme),
         },
     }
+}
+
+async fn embedder_file_fetch(request: &Request) -> Response {
+    crate::network_hook::file_response(request).await
 }
 
 fn is_null_body_status(status: &HttpStatus) -> bool {

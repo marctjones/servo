@@ -7,7 +7,10 @@
 #![crate_type = "rlib"]
 
 pub mod encoding;
+pub mod extended;
 pub mod origin;
+
+pub use extended::{install_extended_url_parser, ExtendedUrl, ExtendedUrlParser};
 
 use std::collections::hash_map::DefaultHasher;
 use std::fmt;
@@ -45,6 +48,16 @@ impl ServoUrl {
     }
 
     pub fn parse_with_base(base: Option<&Self>, input: &str) -> Result<Self, url::ParseError> {
+        if crate::extended::looks_extended(input) {
+            return Self::from_extended(input).ok_or(url::ParseError::EmptyHost);
+        }
+        if let Some(base) = base {
+            if let Some(record) = crate::extended::lookup(base.0.as_str()) {
+                if let Some(joined) = crate::extended::join_extended(&record.original, input) {
+                    return Ok(Self::from_record(joined));
+                }
+            }
+        }
         Url::options()
             .base_url(base.map(|b| &*b.0))
             .parse(input)
@@ -52,7 +65,7 @@ impl ServoUrl {
     }
 
     pub fn into_string(self) -> String {
-        String::from(self.as_url().as_str())
+        String::from(self.as_str())
     }
 
     pub fn into_url(self) -> Url {
@@ -68,7 +81,23 @@ impl ServoUrl {
     }
 
     pub fn parse(input: &str) -> Result<Self, url::ParseError> {
+        if crate::extended::looks_extended(input) {
+            return Self::from_extended(input).ok_or(url::ParseError::EmptyHost);
+        }
         Url::parse(input).map(Self::from_url)
+    }
+
+    fn from_extended(input: &str) -> Option<Self> {
+        crate::extended::parse_extended(input).map(Self::from_record)
+    }
+
+    fn from_record(record: &'static crate::extended::ExtendedUrl) -> Self {
+        let carrier = crate::extended::carrier_for(&record.original);
+        Self::from_url(Url::parse(&carrier).expect("carrier URL"))
+    }
+
+    fn extended(&self) -> Option<&'static crate::extended::ExtendedUrl> {
+        crate::extended::lookup(self.0.as_str())
     }
 
     pub fn cannot_be_a_base(&self) -> bool {
@@ -80,18 +109,41 @@ impl ServoUrl {
     }
 
     pub fn fragment(&self) -> Option<&str> {
+        if let Some(record) = self.extended() {
+            return record.fragment.as_deref();
+        }
         self.0.fragment()
     }
 
     pub fn path(&self) -> &str {
+        if let Some(record) = self.extended() {
+            return &record.path;
+        }
         self.0.path()
     }
 
     pub fn origin(&self) -> ImmutableOrigin {
+        if let Some(record) = self.extended() {
+            let Some(host) = record.host.as_deref() else {
+                return ImmutableOrigin::new_opaque();
+            };
+            let Ok(host) = url::Host::parse(host) else {
+                return ImmutableOrigin::new_opaque();
+            };
+            let port = record.port.unwrap_or(if record.scheme == "https" || record.scheme == "wss" {
+                443
+            } else {
+                80
+            });
+            return ImmutableOrigin::Tuple(record.scheme.clone(), host, port);
+        }
         ImmutableOrigin::new(self.as_url())
     }
 
     pub fn scheme(&self) -> &str {
+        if let Some(record) = self.extended() {
+            return &record.scheme;
+        }
         self.0.scheme()
     }
 
@@ -125,6 +177,9 @@ impl ServoUrl {
     }
 
     pub fn as_str(&self) -> &str {
+        if let Some(record) = self.extended() {
+            return &record.original;
+        }
         self.0.as_str()
     }
 
@@ -167,14 +222,26 @@ impl ServoUrl {
     }
 
     pub fn host(&self) -> Option<url::Host<&str>> {
+        if self.extended().is_some() {
+            return self.host_str().and_then(|host| match url::Host::parse(host) {
+                Ok(url::Host::Domain(_)) => Some(url::Host::Domain(host)),
+                _ => None,
+            });
+        }
         self.0.host()
     }
 
     pub fn host_str(&self) -> Option<&str> {
+        if let Some(record) = self.extended() {
+            return record.host.as_deref();
+        }
         self.0.host_str()
     }
 
     pub fn port(&self) -> Option<u16> {
+        if let Some(record) = self.extended() {
+            return record.port;
+        }
         self.0.port()
     }
 
@@ -183,6 +250,11 @@ impl ServoUrl {
     }
 
     pub fn join(&self, input: &str) -> Result<ServoUrl, url::ParseError> {
+        if let Some(record) = self.extended() {
+            if let Some(joined) = crate::extended::join_extended(&record.original, input) {
+                return Ok(Self::from_record(joined));
+            }
+        }
         self.0.join(input).map(Self::from_url)
     }
 
@@ -191,6 +263,9 @@ impl ServoUrl {
     }
 
     pub fn query(&self) -> Option<&str> {
+        if let Some(record) = self.extended() {
+            return record.query.as_deref();
+        }
         self.0.query()
     }
 
@@ -285,13 +360,13 @@ impl ServoUrl {
 
 impl fmt::Display for ServoUrl {
     fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        self.0.fmt(formatter)
+        self.as_str().fmt(formatter)
     }
 }
 
 impl fmt::Debug for ServoUrl {
     fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        let url_string = self.0.as_str();
+        let url_string = self.as_str();
         if self.scheme() != "data" || url_string.len() <= DATA_URL_DISPLAY_LENGTH {
             return url_string.fmt(formatter);
         }
