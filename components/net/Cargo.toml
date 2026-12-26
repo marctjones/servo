@@ -27,6 +27,8 @@ aws-lc-rs = { workspace = true, optional = true }
 async-compression = { workspace = true, features = ["brotli", "gzip", "tokio", "zlib", "zstd"] }
 async-recursion = { workspace = true }
 async-tungstenite = { workspace = true }
+# Using tokio-socks for SOCKS5 proxy connection to Tor
+tokio-socks = "0.5"
 base64 = { workspace = true }
 bytes = { workspace = true }
 content-security-policy = { workspace = true }
@@ -46,6 +48,7 @@ http-body-util = { workspace = true }
 hyper = { workspace = true, features = ["client", "http1", "http2"] }
 hyper-rustls = { workspace = true }
 hyper-util = { workspace = true }
+hyperlocal = "0.9"
 hyper_serde = { workspace = true }
 imsz = { workspace = true }
 ipc-channel = { workspace = true }

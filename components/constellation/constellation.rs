@@ -127,6 +127,7 @@ use log::{debug, error, info, trace, warn};
 use media::WindowGLContext;
 use net::image_cache::ImageCacheFactoryImpl;
 use net_traits::pub_domains::registered_domain_name;
+use net_traits::transport::Transport;
 use net_traits::request::UpgradeInsecureNavigations;
 use net_traits::{self, AsyncRuntime, FetchThread, ResourceThreads};
 use paint_api::{
@@ -1350,7 +1351,14 @@ where
             // If there is already a pending page (self.pending_changes), it will not be overridden;
             // However, if the id is not encompassed by another change, it will be.
             EmbedderToConstellationMessage::LoadUrl(webview_id, url_request) => {
-                let mut load_data = LoadData::new_for_new_unrelated_webview(url_request.url);
+                let transport = match url_request.transport {
+                    embedder_traits::RequestTransport::Tcp => Transport::Tcp,
+                    embedder_traits::RequestTransport::Unix => Transport::Unix,
+                    embedder_traits::RequestTransport::Quic => Transport::Quic,
+                    embedder_traits::RequestTransport::Tor => Transport::Tor,
+                };
+                let mut load_data = LoadData::new_for_new_unrelated_webview(url_request.url)
+                    .with_transport(transport, url_request.unix_socket_path);
 
                 if !url_request.headers.is_empty() {
                     load_data.headers.extend(url_request.headers);
@@ -3481,11 +3489,20 @@ where
             webview_id,
             viewport_details,
             user_content_manager_id,
+            transport,
+            unix_socket_path,
         }: NewWebViewDetails,
     ) {
         let pipeline_id = PipelineId::new();
         let browsing_context_id = BrowsingContextId::from(webview_id);
-        let load_data = LoadData::new_for_new_unrelated_webview(url);
+        let transport = match transport {
+            embedder_traits::RequestTransport::Tcp => Transport::Tcp,
+            embedder_traits::RequestTransport::Unix => Transport::Unix,
+            embedder_traits::RequestTransport::Quic => Transport::Quic,
+            embedder_traits::RequestTransport::Tor => Transport::Tor,
+        };
+        let load_data = LoadData::new_for_new_unrelated_webview(url)
+            .with_transport(transport, unix_socket_path);
         let is_private = false;
 
         // Register this new top-level browsing context id as a webview and set
@@ -3853,6 +3870,8 @@ where
             webview_id: new_webview_id,
             viewport_details,
             user_content_manager_id,
+            transport: _,
+            unix_socket_path: _,
         } = match webview_id_receiver.recv() {
             Ok(Some(new_webview_details)) => new_webview_details,
             Ok(None) | Err(_) => {

@@ -22,6 +22,7 @@ use fonts_traits::SystemFontServiceProxySender;
 use http::{HeaderMap, Method};
 use malloc_size_of_derive::MallocSizeOf;
 use net_traits::policy_container::PolicyContainer;
+use net_traits::transport::Transport;
 use net_traits::request::{
     Destination, InsecureRequestsPolicy, Referrer, RequestBody, UpgradeInsecureNavigations,
 };
@@ -185,6 +186,10 @@ pub struct LoadData {
     pub is_initial_about_blank: bool,
     /// <https://html.spec.whatwg.org/multipage/#source-snapshot-params-activation>
     pub has_transient_activation: bool,
+    /// The transport layer to use for this request (TCP, Unix socket, etc.)
+    pub transport: Transport,
+    /// For Unix sockets, the path to the socket file
+    pub unix_socket_path: Option<String>,
 }
 
 impl LoadData {
@@ -228,7 +233,20 @@ impl LoadData {
             container_document_encoding: None,
             is_initial_about_blank: false,
             has_transient_activation: false,
+            transport: Transport::Tcp,
+            unix_socket_path: None,
         }
+    }
+
+    /// Set the transport for this load
+    pub fn with_transport(
+        mut self,
+        transport: Transport,
+        unix_socket_path: Option<String>,
+    ) -> Self {
+        self.transport = transport;
+        self.unix_socket_path = unix_socket_path;
+        self
     }
 
     /// Create a new [`LoadData`] for a completely new top-level `WebView` that isn't created

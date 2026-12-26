@@ -23,6 +23,7 @@ use url::Position;
 use uuid::Uuid;
 
 use crate::ReferrerPolicy;
+use crate::transport::Transport;
 use crate::blob_url_store::UrlWithBlobClaim;
 use crate::policy_container::{PolicyContainer, RequestPolicyContainer};
 use crate::pub_domains::{Site, is_same_site};
@@ -534,6 +535,11 @@ pub struct RequestBuilder {
     pub crash: Option<String>,
     /// Servo internal: whether this request originates from Servo internal implementation
     pub is_internal_request: InternalRequest,
+
+    /// Transport layer for this request (TCP, Unix, QUIC, Tor)
+    pub transport: Option<Transport>,
+    /// Unix socket path if transport is Unix
+    pub unix_socket_path: Option<String>,
 }
 
 impl RequestBuilder {
@@ -578,6 +584,8 @@ impl RequestBuilder {
             response_tainting: ResponseTainting::Basic,
             is_internal_request: Default::default(),
             crash: None,
+            transport: None,
+            unix_socket_path: None,
         }
     }
 
@@ -718,6 +726,18 @@ impl RequestBuilder {
         self
     }
 
+    /// Set transport layer for this request
+    pub fn transport(mut self, transport: Option<Transport>) -> Self {
+        self.transport = transport;
+        self
+    }
+
+    /// Set Unix socket path for Unix transport requests
+    pub fn unix_socket_path(mut self, path: Option<String>) -> Self {
+        self.unix_socket_path = path;
+        self
+    }
+
     /// <https://fetch.spec.whatwg.org/#concept-request-policy-container>
     pub fn policy_container(mut self, policy_container: Arc<PolicyContainer>) -> RequestBuilder {
         self.policy_container = RequestPolicyContainer::PolicyContainer(policy_container);
@@ -793,6 +813,8 @@ impl RequestBuilder {
         request.user_activation = self.user_activation;
         request.policy_container = self.policy_container;
         request.is_internal_request = self.is_internal_request;
+        request.transport = self.transport.unwrap_or(Transport::Tcp);
+        request.unix_socket_path = self.unix_socket_path;
         request
     }
 
@@ -883,6 +905,10 @@ pub struct Request {
     pub crash: Option<String>,
     /// Servo internal: whether this request originates from Servo internal implementation
     pub is_internal_request: InternalRequest,
+    /// Transport layer for this request (TCP, Unix, QUIC, Tor)
+    pub transport: Transport,
+    /// Unix socket path if transport is Unix
+    pub unix_socket_path: Option<String>,
 }
 
 impl Request {
@@ -932,6 +958,8 @@ impl Request {
             policy_container: RequestPolicyContainer::Client,
             is_internal_request: Default::default(),
             crash: None,
+            transport: Transport::Tcp,
+            unix_socket_path: None,
         }
     }
 

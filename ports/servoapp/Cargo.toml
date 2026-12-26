@@ -1,0 +1,78 @@
+[package]
+name = "servoapp"
+version = "0.1.0"
+authors.workspace = true
+license.workspace = true
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+description = "Language-agnostic desktop application framework using Servo"
+
+[lib]
+name = "servoapp"
+path = "src/lib.rs"
+bench = false
+
+[[bin]]
+name = "servoapp"
+path = "src/main.rs"
+bench = false
+
+[features]
+default = ["max_log_level"]
+max_log_level = ["log/release_max_level_info"]
+
+[dependencies]
+# Config parsing
+toml = "0.8"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Logging
+log = { workspace = true }
+env_logger = "0.10"
+
+# Async runtime for process management
+tokio = { workspace = true, features = ["process", "time", "fs", "sync", "rt-multi-thread", "macros"] }
+
+# Error handling
+thiserror = "1.0"
+
+# Signal handling
+ctrlc = "3.4"
+
+# CLI argument parsing (Phase 4)
+clap = { version = "4.4", features = ["derive"] }
+
+# Environment file loading (Phase 2)
+dotenvy = "0.15"
+
+# HTTP client for health checks (Phase 2)
+hyper = { workspace = true, features = ["client", "http1"] }
+hyper-util = { workspace = true, features = ["client-legacy", "tokio"] }
+http-body-util = { workspace = true }
+hyperlocal = "0.9"
+
+# Native APIs (Phase 3)
+rfd = "0.14"
+notify-rust = "4"
+arboard = "3"
+
+# Servo integration (Phase 1)
+servo = { path = "../../components/servo" }
+servo_config = { path = "../../components/config", package = "servo-config" }
+servo_url = { path = "../../components/url", package = "servo-url" }
+net = { path = "../../components/net", package = "servo-net" }
+embedder_traits = { path = "../../components/shared/embedder", package = "servo-embedder-traits" }
+paint_api = { workspace = true }
+webrender_api = { workspace = true }
+surfman = { workspace = true }
+winit = { workspace = true }
+euclid = { workspace = true }
+keyboard-types = { workspace = true }
+raw-window-handle = { workspace = true }
+url = { workspace = true }
+rustls = { workspace = true, features = ["aws-lc-rs"] }
+
+[dev-dependencies]
+tempfile = "3"

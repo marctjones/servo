@@ -621,7 +621,7 @@ impl Gui {
                                             .expect("'servo:newtab' should be valid");
                                         window.queue_user_interface_command(
                                             UserInterfaceCommand::NewWindow(
-                                                TopLevelWebViewCreationRequest::WithUrl(url),
+                                                TopLevelWebViewCreationRequest::WithUrl(url, servo::RequestTransport::Tcp, None),
                                             ),
                                         );
                                     }

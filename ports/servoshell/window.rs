@@ -14,7 +14,7 @@ use servo::{
     CreateNewWebViewRequest, Cursor, DeviceIndependentIntRect, DeviceIndependentPixel,
     DeviceIntPoint, DeviceIntSize, DevicePixel, EmbedderControl, EmbedderControlId, InputEventId,
     InputEventResult, PermissionRequest, RenderingContext, ScreenGeometry, WebView, WebViewBuilder,
-    WebViewId,
+    RequestTransport, WebViewId,
 };
 use url::Url;
 
@@ -83,7 +83,7 @@ pub(crate) struct ServoShellWindow {
 }
 
 pub(crate) enum TopLevelWebViewCreationRequest {
-    WithUrl(Url),
+    WithUrl(Url, RequestTransport, Option<String>),
     WithCreateRequest(CreateNewWebViewRequest),
 }
 
@@ -123,9 +123,10 @@ impl ServoShellWindow {
         creation_type: TopLevelWebViewCreationRequest,
     ) -> WebView {
         let mut webview_builder = match creation_type {
-            TopLevelWebViewCreationRequest::WithUrl(url) => {
+            TopLevelWebViewCreationRequest::WithUrl(url, transport, unix_socket_path) => {
                 WebViewBuilder::new(state.servo(), self.platform_window.rendering_context())
                     .url(url)
+                    .transport(transport, unix_socket_path)
             },
             TopLevelWebViewCreationRequest::WithCreateRequest(request) => {
                 request.builder(self.platform_window.rendering_context())
@@ -347,7 +348,7 @@ impl ServoShellWindow {
             match event {
                 UserInterfaceCommand::Go(location) => {
                     self.set_needs_update();
-                    let Some(url) = location_bar_input_to_url(
+                    let Some((url, transport, socket_path)) = location_bar_input_to_url(
                         &location.clone(),
                         &state.servoshell_preferences.searchpage,
                     ) else {
@@ -355,7 +356,7 @@ impl ServoShellWindow {
                         break;
                     };
                     if let Some(active_webview) = self.active_webview() {
-                        active_webview.load(url.into_url());
+                        active_webview.load_with_transport(url.into_url(), transport, socket_path);
                     }
                 },
                 UserInterfaceCommand::Back => {
@@ -387,7 +388,7 @@ impl ServoShellWindow {
                     let url = Url::parse("servo:newtab").expect("Should always be able to parse");
                     self.create_and_activate_toplevel_webview(
                         state.clone(),
-                        TopLevelWebViewCreationRequest::WithUrl(url),
+                        TopLevelWebViewCreationRequest::WithUrl(url, RequestTransport::Tcp, None),
                     );
                 },
                 UserInterfaceCommand::CloseWebView(id) => {
@@ -399,7 +400,7 @@ impl ServoShellWindow {
                         continue;
                     };
                     let url = match &creation_request {
-                        TopLevelWebViewCreationRequest::WithUrl(url) => url.clone(),
+                        TopLevelWebViewCreationRequest::WithUrl(url, ..) => url.clone(),
                         TopLevelWebViewCreationRequest::WithCreateRequest(..) => {
                             Url::parse("servo:newtab").unwrap()
                         },

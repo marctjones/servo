@@ -1,0 +1,36 @@
+# ServoApp Configuration - Kanboard
+#
+# Kanboard is a popular open-source Kanban project management tool.
+# It uses SQLite by default, making it perfect for desktop deployment.
+#
+# Run setup.sh first to download and configure Kanboard.
+
+[app]
+name = "Kanboard"
+version = "1.2.x"
+
+[backend]
+# Command to start PHP-FPM for Kanboard
+command = "php-fpm --nodaemonize --fpm-config ../fpm.conf"
+
+# Path to the Unix Domain Socket
+socket_path = "/tmp/kanboard.sock"
+
+# Working directory - points to Kanboard installation
+working_directory = "./kanboard"
+
+# Timeout in seconds to wait for the backend to start
+startup_timeout = 15
+
+[window]
+width = 1200
+height = 800
+title = "Kanboard - Project Management"
+resizable = true
+
+[ui]
+# Entry point URL path
+entry_point = "/"
+
+# Open external links in system browser
+external_links_in_browser = true

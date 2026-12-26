@@ -383,7 +383,7 @@ pub fn create_tls_config(
 }
 
 #[derive(Clone)]
-struct TokioExecutor {}
+pub struct TokioExecutor {}
 
 impl<F> Executor<F> for TokioExecutor
 where
@@ -689,4 +689,11 @@ pub fn create_http_client(tls_config: TlsConfig) -> ServoClient {
         // without bound.
         .pool_max_idle_per_host(6)
         .build(InstrumentedConnector::from(connector))
+}
+
+/// Create an HTTP client for Unix domain sockets
+pub fn create_unix_http_client() -> Client<hyperlocal::UnixConnector, BoxedBody> {
+    Client::builder(TokioExecutor {})
+        .http1_title_case_headers(true)
+        .build(hyperlocal::UnixConnector)
 }

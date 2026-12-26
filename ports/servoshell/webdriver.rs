@@ -170,7 +170,7 @@ impl RunningAppState {
                         ) => {
                             let window = self.open_window(
                                 create_platform_window(url.clone()),
-                                TopLevelWebViewCreationRequest::WithUrl(url),
+                                TopLevelWebViewCreationRequest::WithUrl(url, servo::RequestTransport::Tcp, None),
                             );
                             window
                                 .active_webview()
@@ -182,7 +182,7 @@ impl RunningAppState {
                             .expect("Expected at least one window to be open")
                             .create_toplevel_webview(
                                 self.clone(),
-                                TopLevelWebViewCreationRequest::WithUrl(url),
+                                TopLevelWebViewCreationRequest::WithUrl(url, servo::RequestTransport::Tcp, None),
                             ),
                     };
 

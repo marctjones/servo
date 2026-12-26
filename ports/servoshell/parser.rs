@@ -5,7 +5,8 @@
 #[cfg(not(any(target_os = "android", target_env = "ohos")))]
 use std::path::{Path, PathBuf};
 
-use servo::{ServoUrl, is_reg_domain};
+use servo::net::transport_url::{Transport, TransportUrl};
+use servo::{RequestTransport, ServoUrl, is_reg_domain};
 
 #[cfg(not(any(target_os = "android", target_env = "ohos")))]
 pub fn parse_url_or_filename(cwd: &Path, input: &str) -> Result<ServoUrl, ()> {
@@ -24,7 +25,7 @@ pub fn get_default_url(
     cwd: impl AsRef<Path>,
     exists: impl FnOnce(&PathBuf) -> bool,
     preferences: &crate::prefs::ServoShellPreferences,
-) -> ServoUrl {
+) -> (ServoUrl, RequestTransport, Option<String>) {
     // If the url is not provided, we fallback to the homepage in prefs,
     // or a blank page in case the homepage is not set either.
     let mut new_url = None;
@@ -40,10 +41,12 @@ pub fn get_default_url(
         // Check if the URL path corresponds to a file
         match (url.scheme(), url.host(), url.to_file_path()) {
             ("file", None, Ok(ref path)) if exists(path) => {
-                new_url = cmdline_url;
+                new_url = cmdline_url.map(|url| (url, RequestTransport::Tcp, None));
             },
             (scheme, None, Err(_)) if is_localhost(scheme) || is_domain_like(scheme) => {
-                new_url = ServoUrl::parse(&format!("http://{}:{}", scheme, url.path())).ok();
+                new_url = ServoUrl::parse(&format!("http://{}:{}", scheme, url.path()))
+                    .ok()
+                    .map(|url| (url, RequestTransport::Tcp, None));
             },
             _ => {},
         }
@@ -59,20 +62,40 @@ pub fn get_default_url(
         }
     }
 
-    let pref_url = parse_url_or_filename(cwd.as_ref(), &preferences.homepage).ok();
-    let blank_url = ServoUrl::parse("about:blank").ok();
+    if new_url.is_none() {
+        new_url = location_bar_input_to_url(&preferences.homepage, &preferences.searchpage);
+    }
 
-    new_url.or(pref_url).or(blank_url).unwrap()
+    new_url.unwrap_or_else(|| {
+        (
+            ServoUrl::parse("about:blank").unwrap(),
+            RequestTransport::Tcp,
+            None,
+        )
+    })
 }
 
 /// Interpret an input URL.
 ///
 /// If this is not a valid URL, try to "fix" it by adding a scheme or if all else fails,
 /// interpret the string as a search term.
-pub(crate) fn location_bar_input_to_url(request: &str, searchpage: &str) -> Option<ServoUrl> {
+pub(crate) fn location_bar_input_to_url(
+    request: &str,
+    searchpage: &str,
+) -> Option<(ServoUrl, RequestTransport, Option<String>)> {
     let request = request.trim();
+
+    // Extended transport syntax such as http::unix///tmp/app.sock/
+    if request.contains("::") {
+        if let Ok(transport_url) = TransportUrl::parse(request) {
+            let transport = request_transport(*transport_url.transport());
+            let socket_path = transport_url.unix_socket_path().map(|s| s.to_string());
+            return Some((transport_url.into_url(), transport, socket_path));
+        }
+    }
+
     let input_url = ServoUrl::parse(request).ok();
-    if let Some(url) = input_url {
+    let url = if let Some(url) = input_url {
         match (url.scheme(), url.host(), url.to_file_path()) {
             (scheme, None, Err(_)) if is_localhost(scheme) || is_domain_like(scheme) => {
                 ServoUrl::parse(&format!("http://{}:{}", scheme, url.path())).ok()
@@ -83,6 +106,16 @@ pub(crate) fn location_bar_input_to_url(request: &str, searchpage: &str) -> Opti
         try_as_file(request)
             .or_else(|| try_as_domain(request))
             .or_else(|| try_as_search_page(request, searchpage))
+    }?;
+    Some((url, RequestTransport::Tcp, None))
+}
+
+fn request_transport(transport: Transport) -> RequestTransport {
+    match transport {
+        Transport::Tcp => RequestTransport::Tcp,
+        Transport::Unix => RequestTransport::Unix,
+        Transport::Quic => RequestTransport::Quic,
+        Transport::Tor => RequestTransport::Tor,
     }
 }
 

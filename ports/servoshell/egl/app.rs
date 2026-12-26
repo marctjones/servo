@@ -369,7 +369,7 @@ impl App {
         });
         self.state.open_window(
             platform_window,
-            TopLevelWebViewCreationRequest::WithUrl(self.initial_url.clone()),
+            TopLevelWebViewCreationRequest::WithUrl(self.initial_url.clone(), servo::RequestTransport::Tcp, None),
         );
     }
 
@@ -398,7 +398,7 @@ impl App {
     pub(crate) fn create_and_activate_toplevel_webview(self: &Rc<Self>, url: Url) -> WebView {
         self.window().create_and_activate_toplevel_webview(
             self.state.clone(),
-            TopLevelWebViewCreationRequest::WithUrl(url),
+            TopLevelWebViewCreationRequest::WithUrl(url, servo::RequestTransport::Tcp, None),
         )
     }
 

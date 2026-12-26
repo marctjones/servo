@@ -264,6 +264,8 @@ impl InProgressLoad {
         .body(self.load_data.data.clone())
         .redirect_mode(RedirectMode::Manual)
         .crash(self.load_data.crash.clone())
+        .transport(Some(self.load_data.transport))
+        .unix_socket_path(self.load_data.unix_socket_path.clone())
         .client(request_client)
         .user_activation(self.load_data.has_transient_activation)
         .url_list(self.url_list.clone());

@@ -4,6 +4,8 @@
 
 #![deny(unsafe_code)]
 
+pub mod transport;
+
 use std::collections::hash_map::Entry;
 use std::fmt::{self, Debug, Display};
 use std::sync::{LazyLock, OnceLock};

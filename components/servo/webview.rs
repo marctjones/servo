@@ -14,8 +14,9 @@ use dpi::PhysicalSize;
 use embedder_traits::{
     ContextMenuAction, ContextMenuItem, Cursor, EmbedderControlId, EmbedderControlRequest, Image,
     InputEvent, InputEventAndId, InputEventId, JSValue, JavaScriptEvaluationError, LoadStatus,
-    MediaSessionActionType, NewWebViewDetails, ScreenGeometry, ScreenshotCaptureError, Scroll,
-    Theme, TraversalId, UrlRequest, ViewportDetails, WebViewPoint, WebViewRect,
+    MediaSessionActionType, NewWebViewDetails, RequestTransport, ScreenGeometry,
+    ScreenshotCaptureError, Scroll, Theme, TraversalId, UrlRequest, ViewportDetails, WebViewPoint,
+    WebViewRect,
 };
 use euclid::{Scale, Size2D};
 use image::RgbaImage;
@@ -220,6 +221,8 @@ impl WebView {
             webview_id: webview.id(),
             viewport_details,
             user_content_manager_id,
+            transport: builder.transport,
+            unix_socket_path: builder.unix_socket_path.clone(),
         };
 
         // There are two possibilities here. Either the WebView is a new toplevel
@@ -535,12 +538,17 @@ impl WebView {
     /// This pushes a new entry onto the navigation history, so the user can navigate
     /// back to the previous page.
     pub fn load(&self, url: Url) {
-        self.servo()
-            .constellation_proxy()
-            .send(EmbedderToConstellationMessage::LoadUrl(
-                self.id(),
-                UrlRequest::new(url),
-            ))
+        self.load_with_transport(url, RequestTransport::Tcp, None)
+    }
+
+    /// Load a URL with a specific transport layer.
+    pub fn load_with_transport(
+        &self,
+        url: Url,
+        transport: RequestTransport,
+        unix_socket_path: Option<String>,
+    ) {
+        self.load_request(UrlRequest::new(url).transport(transport, unix_socket_path))
     }
 
     /// Load a [`UrlRequest`] with custom headers into this [`WebView`].
@@ -1134,6 +1142,8 @@ pub struct WebViewBuilder {
     rendering_context: Rc<dyn RenderingContext>,
     delegate: Rc<dyn WebViewDelegate>,
     url: Option<Url>,
+    transport: RequestTransport,
+    unix_socket_path: Option<String>,
     hidpi_scale_factor: Scale<f32, DeviceIndependentPixel, DevicePixel>,
     create_new_webview_responder: Option<AutomaticResponder<Option<NewWebViewDetails>>>,
     user_content_manager: Option<Rc<UserContentManager>>,
@@ -1153,6 +1163,8 @@ impl WebViewBuilder {
             servo: servo.clone(),
             rendering_context,
             url: None,
+            transport: RequestTransport::Tcp,
+            unix_socket_path: None,
             hidpi_scale_factor: Scale::new(1.0),
             delegate: Rc::new(DefaultWebViewDelegate),
             create_new_webview_responder: None,
@@ -1184,6 +1196,17 @@ impl WebViewBuilder {
     /// Set the initial URL to load in the [`WebView`] being created.
     pub fn url(mut self, url: Url) -> Self {
         self.url = Some(url);
+        self
+    }
+
+    /// Set the transport used for the initial load of the [`WebView`] being created.
+    pub fn transport(
+        mut self,
+        transport: RequestTransport,
+        unix_socket_path: Option<String>,
+    ) -> Self {
+        self.transport = transport;
+        self.unix_socket_path = unix_socket_path;
         self
     }
 

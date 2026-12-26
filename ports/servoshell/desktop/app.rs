@@ -11,7 +11,8 @@ use std::{env, fs};
 
 use servo::protocol_handler::ProtocolRegistry;
 use servo::{
-    EventLoopWaker, Opts, Preferences, ServoBuilder, ServoUrl, UserContentManager, UserScript,
+    EventLoopWaker, Opts, Preferences, RequestTransport, ServoBuilder, ServoUrl, UserContentManager,
+    UserScript,
 };
 use url::Url;
 use winit::application::ApplicationHandler;
@@ -47,6 +48,8 @@ pub struct App {
     waker: Box<dyn EventLoopWaker>,
     event_loop_proxy: Option<EventLoopProxy<AppEvent>>,
     initial_url: ServoUrl,
+    initial_transport: RequestTransport,
+    initial_socket_path: Option<String>,
     t_start: Instant,
     t: Instant,
     state: AppState,
@@ -59,7 +62,7 @@ impl App {
         servo_shell_preferences: ServoShellPreferences,
         event_loop: &ServoShellEventLoop,
     ) -> Self {
-        let initial_url = get_default_url(
+        let (initial_url, initial_transport, initial_socket_path) = get_default_url(
             servo_shell_preferences.url.as_deref(),
             env::current_dir().unwrap(),
             |path| fs::metadata(path).is_ok(),
@@ -74,6 +77,8 @@ impl App {
             waker: event_loop.create_event_loop_waker(),
             event_loop_proxy: event_loop.event_loop_proxy(),
             initial_url,
+            initial_transport,
+            initial_socket_path,
             t_start: t,
             t,
             state: AppState::Initializing,
@@ -140,7 +145,11 @@ impl App {
         let initial_url = self.initial_url.as_url().clone();
         running_state.open_window(
             platform_window,
-            TopLevelWebViewCreationRequest::WithUrl(initial_url),
+            TopLevelWebViewCreationRequest::WithUrl(
+                initial_url,
+                self.initial_transport,
+                self.initial_socket_path.clone(),
+            ),
         );
 
         self.state = AppState::Running(running_state);

@@ -4,6 +4,8 @@
 
 use std::collections::HashSet;
 use std::iter::FromIterator;
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::Arc as StdArc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
@@ -30,6 +32,7 @@ use http::{HeaderMap, Method, Request as HyperRequest, StatusCode};
 use http_body_util::combinators::BoxBody;
 use http_body_util::{BodyExt, Full};
 use hyper::Response as HyperResponse;
+use hyper_util::client::legacy::Client;
 use hyper::body::{Bytes, Frame};
 use hyper::ext::ReasonPhrase;
 use hyper::header::{HeaderName, TRANSFER_ENCODING};
@@ -43,6 +46,7 @@ use net_traits::fetch::headers::get_value_from_header_list;
 use net_traits::http_status::HttpStatus;
 use net_traits::policy_container::{EmbedderPolicyValue, RequestPolicyContainer};
 use net_traits::pub_domains::{is_same_site, reg_suffix};
+use net_traits::transport::Transport;
 use net_traits::request::{
     BodyChunkRequest, BodyChunkResponse, CacheMode, CredentialsMode, Destination, Initiator,
     Origin, RedirectMode, Referrer, Request, RequestBuilder, RequestClient, RequestMode,
@@ -130,6 +134,10 @@ pub struct HttpState {
     pub cors_cache: RwLock<CorsCache>,
     pub history_states: RwLock<FxHashMap<HistoryStateId, Vec<u8>>>,
     pub client: ServoClient,
+    /// Unix domain socket client for local IPC connections
+    pub unix_client: Option<Client<hyperlocal::UnixConnector, crate::connector::BoxedBody>>,
+    /// Tor network client manager for anonymous browsing
+    pub tor_manager: Arc<crate::tor_connector::TorManager>,
     pub override_manager: CertificateErrorOverrideManager,
     pub embedder_proxy: GenericEmbedderProxy<NetToEmbedderMsg>,
 }
@@ -2280,6 +2288,228 @@ async fn http_network_fetch(
         // Let connection be the result of obtaining a connection, given networkPartitionKey,
         // request’s current URL, includeCredentials, and newConnection.
         _ => {
+            // Use transport info from the request instead of re-parsing the URL.
+            let is_unix_socket = fetch_params.request.transport == Transport::Unix;
+            let is_tor = fetch_params.request.transport == Transport::Tor
+                || url
+                    .host_str()
+                    .map(|h| h.ends_with(".onion"))
+                    .unwrap_or(false);
+
+            debug!(
+                "Transport check: url={}, transport={:?}, socket_path={:?}, unix_client={}, is_tor={}",
+                url,
+                fetch_params.request.transport,
+                fetch_params.request.unix_socket_path,
+                context.state.unix_client.is_some(),
+                is_tor
+            );
+
+            if is_tor {
+                let tor_manager = &context.state.tor_manager;
+                let tor_status = tor_manager.status().await;
+                if !tor_status.is_ready() {
+                    if url
+                        .host_str()
+                        .map(|h| h.ends_with(".onion"))
+                        .unwrap_or(false)
+                    {
+                        warn!("Tor not ready for .onion request: {:?}", tor_status);
+                        return Response::network_error(NetworkError::HttpError(format!(
+                            "Tor network not ready (status: {}). Enable Tor to access .onion sites.",
+                            tor_status.display_name()
+                        )));
+                    }
+
+                    if fetch_params.request.transport == Transport::Tor {
+                        warn!(
+                            "Tor not ready for explicit Tor transport request: {:?}",
+                            tor_status
+                        );
+                        return Response::network_error(NetworkError::HttpError(format!(
+                            "Tor network not ready (status: {}). Please wait for Tor to connect.",
+                            tor_status.display_name()
+                        )));
+                    }
+                }
+
+                let host = url.host_str().unwrap_or("localhost").to_string();
+                let port = url
+                    .port()
+                    .unwrap_or(if url.scheme() == "https" { 443 } else { 80 });
+
+                debug!("Connecting via Tor to {}:{}", host, port);
+
+                match tor_manager.connect(&host, port).await {
+                    Ok(_stream) => {
+                        info!("Tor connection established to {}:{}", host, port);
+                        return Response::network_error(NetworkError::HttpError(format!(
+                            "Tor connection to {}:{} successful but HTTP over Tor not yet fully implemented",
+                            host, port
+                        )));
+                    },
+                    Err(e) => {
+                        warn!("Tor connection failed to {}:{}: {}", host, port, e);
+                        return Response::network_error(NetworkError::HttpError(format!(
+                            "Failed to connect via Tor: {}",
+                            e
+                        )));
+                    },
+                }
+            } else if is_unix_socket && context.state.unix_client.is_some() {
+                let unix_client = context.state.unix_client.as_ref().unwrap();
+                let socket_path_str = match &fetch_params.request.unix_socket_path {
+                    Some(path) => path.clone(),
+                    None => {
+                        warn!(
+                            "Unix transport request missing socket path for URL: {}",
+                            url
+                        );
+                        return Response::network_error(NetworkError::HttpError(
+                            "Unix socket path not found in request".into(),
+                        ));
+                    },
+                };
+
+                let socket_path = PathBuf::from(socket_path_str);
+                debug!("Using Unix socket: {}", socket_path.display());
+                let unix_uri: http::Uri = hyperlocal::Uri::new(&socket_path, url.path()).into();
+
+                let request_body = if let Some(chunk_requester) = body {
+                    let source_is_null = fetch_params
+                        .request
+                        .body
+                        .as_ref()
+                        .is_some_and(|body| body.source_is_null());
+
+                    let (sink, stream) = if source_is_null {
+                        let (sender, receiver) = channel(1);
+                        (BodySink::Chunked(sender), BodyStream::Chunked(receiver))
+                    } else {
+                        let (sender, receiver) = unbounded_channel();
+                        (BodySink::Buffered(sender), BodyStream::Buffered(receiver))
+                    };
+
+                    let (body_chan, body_port) = ipc::channel().unwrap();
+
+                    {
+                        let requester = chunk_requester.lock();
+                        if let Some(requester) = requester.as_ref() {
+                            let _ = requester.send(BodyChunkRequest::Connect(body_chan));
+                            let _ = requester.send(BodyChunkRequest::Chunk);
+                        }
+                    }
+
+                    let chunk_requester2 = chunk_requester.clone();
+                    let fetch_terminated_sender2 = fetch_terminated_sender.clone();
+                    let sink = StdArc::new(Mutex::new(Some(sink)));
+
+                    ROUTER.add_typed_route(
+                        body_port,
+                        Box::new(move |message| {
+                            let bytes = match message.unwrap() {
+                                BodyChunkResponse::Chunk(bytes) => bytes,
+                                BodyChunkResponse::Done => {
+                                    let _ = fetch_terminated_sender2.send(false);
+                                    if let Some(sink) = sink.lock().take() {
+                                        sink.close();
+                                    }
+                                    return;
+                                },
+                                BodyChunkResponse::Error => {
+                                    let _ = fetch_terminated_sender2.send(true);
+                                    if let Some(sink) = sink.lock().take() {
+                                        sink.close();
+                                    }
+                                    return;
+                                },
+                            };
+
+                            if let Some(sink) = sink.lock().as_ref() {
+                                sink.transmit_bytes(bytes);
+                            }
+
+                            if let Some(requester) = chunk_requester2.lock().as_ref() {
+                                let _ = requester.send(BodyChunkRequest::Chunk);
+                            }
+                        }),
+                    );
+
+                    match stream {
+                        BodyStream::Chunked(receiver) => {
+                            let stream = ReceiverStream::new(receiver);
+                            BoxBody::new(http_body_util::StreamBody::new(stream))
+                        },
+                        BodyStream::Buffered(mut receiver) => {
+                            let mut body_bytes = vec![];
+                            loop {
+                                match receiver.recv().await {
+                                    Some(BodyChunk::Chunk(bytes)) => {
+                                        body_bytes.extend_from_slice(&bytes);
+                                    },
+                                    Some(BodyChunk::Done) => break,
+                                    None => {
+                                        warn!(
+                                            "Failed to read all chunks from Unix socket request body"
+                                        );
+                                        break;
+                                    },
+                                }
+                            }
+                            Full::new(body_bytes.into())
+                                .map_err(|_| unreachable!())
+                                .boxed()
+                        },
+                    }
+                } else {
+                    http_body_util::Empty::new()
+                        .map_err(|_| unreachable!())
+                        .boxed()
+                };
+
+                let mut builder = HyperRequest::builder()
+                    .method(&fetch_params.request.method)
+                    .uri(unix_uri);
+
+                for (name, value) in fetch_params.request.headers.iter() {
+                    builder = builder.header(name, value);
+                }
+
+                if !fetch_params.request.headers.contains_key(header::HOST) {
+                    builder = builder.header(header::HOST, "localhost");
+                }
+
+                let hyper_request = match builder.body(request_body) {
+                    Ok(req) => req,
+                    Err(e) => {
+                        warn!("Failed to build Unix socket request: {}", e);
+                        return Response::network_error(NetworkError::HttpError(format!(
+                            "Failed to build request: {}",
+                            e
+                        )));
+                    },
+                };
+
+                match unix_client.request(hyper_request).await {
+                    Ok(response) => {
+                        debug!(
+                            "Unix socket request succeeded with status: {}",
+                            response.status()
+                        );
+                        let (parts, body) = response.into_parts();
+                        let boxed_body = body.map_err(Into::into).boxed();
+                        let response = HyperResponse::from_parts(parts, boxed_body);
+                        (Decoder::detect(response, false), None)
+                    },
+                    Err(e) => {
+                        warn!("Unix socket request failed: {}", e);
+                        return Response::network_error(NetworkError::HttpError(format!(
+                            "Unix socket request failed: {}",
+                            e
+                        )));
+                    },
+                }
+            } else {
             let response_future = obtain_response(
                 fetch_params,
                 &context.state.client,
@@ -2296,6 +2526,7 @@ async fn http_network_fetch(
                 Err(error) => return Response::network_error(error),
             };
             (response_stream, msg)
+            }
         },
     };
 

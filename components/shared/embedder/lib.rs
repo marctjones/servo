@@ -1180,6 +1180,23 @@ pub struct NewWebViewDetails {
     pub webview_id: WebViewId,
     pub viewport_details: ViewportDetails,
     pub user_content_manager_id: Option<UserContentManagerId>,
+    /// Transport used for the initial load of this WebView.
+    pub transport: RequestTransport,
+    /// Unix socket path when `transport` is Unix.
+    pub unix_socket_path: Option<String>,
+}
+
+/// Transport selected for an embedder-initiated load.
+///
+/// Mirrors `net_traits::transport::Transport`. The embedder crate cannot depend
+/// on net traits because net traits already depend on the embedder crate.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub enum RequestTransport {
+    #[default]
+    Tcp,
+    Unix,
+    Quic,
+    Tor,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -1198,6 +1215,10 @@ pub struct UrlRequest {
         serialize_with = "hyper_serde::serialize"
     )]
     pub headers: HeaderMap,
+    /// Transport used for this load.
+    pub transport: RequestTransport,
+    /// Unix socket path when `transport` is Unix.
+    pub unix_socket_path: Option<String>,
 }
 
 impl UrlRequest {
@@ -1205,7 +1226,20 @@ impl UrlRequest {
         UrlRequest {
             url: url.into(),
             headers: HeaderMap::new(),
+            transport: RequestTransport::Tcp,
+            unix_socket_path: None,
         }
+    }
+
+    /// Set the transport and optional Unix socket path for this load.
+    pub fn transport(
+        mut self,
+        transport: RequestTransport,
+        unix_socket_path: Option<String>,
+    ) -> Self {
+        self.transport = transport;
+        self.unix_socket_path = unix_socket_path;
+        self
     }
 
     /// Set headers that will be added to the Headers

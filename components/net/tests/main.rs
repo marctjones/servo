@@ -20,6 +20,7 @@ mod hsts;
 mod http_cache;
 mod http_loader;
 mod image_cache;
+mod request_transport_tests;
 mod resource_thread;
 mod subresource_integrity;
 use std::sync::Arc;
@@ -122,6 +123,8 @@ fn create_http_state(fc: Option<GenericEmbedderProxy<NetToEmbedderMsg>>) -> Http
             false, /* ignore_certificate_errors */
             override_manager.clone(),
         )),
+        unix_client: None,
+        tor_manager: Arc::new(net::tor_connector::TorManager::new()),
         override_manager,
         embedder_proxy: fc.unwrap_or_else(|| create_generic_embedder_proxy()),
     }

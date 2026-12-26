@@ -496,7 +496,7 @@ impl HeadedWindow {
                     .expect("Should be able to unconditionally parse 'servo:newtab' as URL");
                 window.create_and_activate_toplevel_webview(
                     state.clone(),
-                    TopLevelWebViewCreationRequest::WithUrl(url),
+                    TopLevelWebViewCreationRequest::WithUrl(url, servo::RequestTransport::Tcp, None),
                 );
             })
             .shortcut(CMD_OR_CONTROL, 'Q', || state.schedule_exit())
