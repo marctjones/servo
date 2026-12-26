@@ -134,6 +134,9 @@ pub struct Response {
     /// <https://fetch.spec.whatwg.org/#response-request-includes-credentials>
     /// A response has an associated request-includes-credentials, which is initially true.
     pub request_includes_credentials: bool,
+
+    /// Peer identity reported by the egress. Absent fields stay absent.
+    pub peer: crate::network_peer::Peer,
 }
 
 impl Response {
@@ -159,6 +162,7 @@ impl Response {
             range_requested: false,
             request_includes_credentials: true,
             redirect_taint: Default::default(),
+            peer: crate::network_peer::Peer::absent(),
         }
     }
 
@@ -193,6 +197,7 @@ impl Response {
             range_requested: false,
             request_includes_credentials: true,
             redirect_taint: Default::default(),
+            peer: crate::network_peer::Peer::absent(),
         }
     }
 

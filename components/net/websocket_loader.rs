@@ -144,8 +144,8 @@ fn process_ws_response(
         if !ServoCookie::is_valid_name_or_value(cookie_bytes) {
             continue;
         }
-        if let Ok(s) = std::str::from_utf8(cookie_bytes) &&
-            let Some(cookie) =
+        if let Ok(s) = std::str::from_utf8(cookie_bytes)
+            && let Some(cookie) =
                 ServoCookie::from_cookie_string(s, resource_url, CookieSource::HTTP)
         {
             jar.push(cookie, resource_url, CookieSource::HTTP);
@@ -307,6 +307,7 @@ async fn run_ws_loop(
 /// Initiate a new async WS connection. Returns an error if the connection fails
 /// for any reason, or if the response isn't valid. Otherwise, the endless WS
 /// listening loop will be started.
+#[allow(unreachable_code)]
 pub(crate) async fn start_websocket(
     http_state: Arc<HttpState>,
     resource_event_sender: ProfileGenericCallback<WebSocketNetworkEvent>,
@@ -317,12 +318,20 @@ pub(crate) async fn start_websocket(
 ) -> Result<Response, Error> {
     trace!("starting WS connection to {}", client.url());
 
-    if crate::network_hook::installed().is_some() {
-        return Err(Error::Io(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            "WebSocket loads go through the embedder network",
-        )));
-    }
+    // WebSocket opens stay closed until the embedder Network grows open_websocket.
+    // Servo does not dial, resolve, or terminate TLS for a WebSocket itself.
+    let _ = (
+        http_state,
+        resource_event_sender,
+        protocols,
+        tls_config,
+        dom_action_receiver,
+        crate::network_hook::hooks_ready(),
+    );
+    return Err(Error::Io(std::io::Error::new(
+        std::io::ErrorKind::PermissionDenied,
+        "WebSocket loads go through the embedder network",
+    )));
 
     let initiated_close = Arc::new(AtomicBool::new(false));
     let mut dom_receiver = setup_dom_listener(dom_action_receiver, initiated_close.clone());

@@ -135,6 +135,7 @@ fn new_fetch_context(
     devtools_chan: Option<Sender<DevtoolsControlMsg>>,
     fc: Option<GenericEmbedderProxy<NetToEmbedderMsg>>,
 ) -> FetchContext {
+    net::test_util::install_test_embedder();
     let sender = fc.unwrap_or_else(|| create_generic_embedder_proxy());
 
     FetchContext {
@@ -167,6 +168,7 @@ impl FetchTaskTarget for FetchResponseCollector {
 }
 
 fn fetch_with_context(request: Request, mut context: &mut FetchContext) -> Response {
+    net::test_util::install_test_embedder();
     let (sender, receiver) = tokio::sync::oneshot::channel();
     let mut target = FetchResponseCollector {
         sender: Some(sender),

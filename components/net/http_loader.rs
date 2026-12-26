@@ -32,10 +32,10 @@ use http::{HeaderMap, Method, Request as HyperRequest, StatusCode};
 use http_body_util::combinators::BoxBody;
 use http_body_util::{BodyExt, Full};
 use hyper::Response as HyperResponse;
-use hyper_util::client::legacy::Client;
 use hyper::body::{Bytes, Frame};
 use hyper::ext::ReasonPhrase;
 use hyper::header::{HeaderName, TRANSFER_ENCODING};
+use hyper_util::client::legacy::Client;
 use ipc_channel::IpcError;
 use ipc_channel::ipc::{self, IpcSender};
 use ipc_channel::router::ROUTER;
@@ -46,7 +46,6 @@ use net_traits::fetch::headers::get_value_from_header_list;
 use net_traits::http_status::HttpStatus;
 use net_traits::policy_container::{EmbedderPolicyValue, RequestPolicyContainer};
 use net_traits::pub_domains::{is_same_site, reg_suffix};
-use net_traits::transport::Transport;
 use net_traits::request::{
     BodyChunkRequest, BodyChunkResponse, CacheMode, CredentialsMode, Destination, Initiator,
     Origin, RedirectMode, Referrer, Request, RequestBuilder, RequestClient, RequestMode,
@@ -55,6 +54,7 @@ use net_traits::request::{
     is_cors_safelisted_request_header,
 };
 use net_traits::response::{CacheState, RedirectTaint, Response, ResponseBody, ResponseType};
+use net_traits::transport::Transport;
 use net_traits::{
     CookieSource, DOCUMENT_ACCEPT_HEADER_VALUE, DiscardFetch, NetworkError, RedirectEndValue,
     RedirectStartValue, ReferrerPolicy, ResourceAttribute, ResourceFetchTiming,
@@ -85,7 +85,6 @@ use crate::async_runtime::spawn_task;
 use crate::connector::{
     CertificateErrorOverrideManager, ServoClient, TlsHandshakeInfo, create_tls_config,
 };
-use hyper_util::rt::TokioIo;
 use crate::cookie::ServoCookie;
 use crate::cookie_storage::CookieStorage;
 use crate::decoder::Decoder;
@@ -109,6 +108,7 @@ use crate::http_cache::{
 };
 use crate::resource_thread::{AuthCache, AuthCacheEntry};
 use crate::websocket_loader::start_websocket;
+use hyper_util::rt::TokioIo;
 
 #[cfg(feature = "devtools")]
 type DevtoolsResponse = Option<devtools_traits::ChromeToDevtoolsControlMsg>;
@@ -291,8 +291,8 @@ fn is_schemelessy_same_site(site_a: &ImmutableOrigin, site_b: &ImmutableOrigin) 
         let host_b_reg = reg_suffix(&host_b);
 
         // Step 2.2-2.3
-        (site_a.host() == site_b.host() && host_a_reg.is_empty()) ||
-            (host_a_reg == host_b_reg && !host_a_reg.is_empty())
+        (site_a.host() == site_b.host() && host_a_reg.is_empty())
+            || (host_a_reg == host_b_reg && !host_a_reg.is_empty())
     } else {
         // Step 3
         false
@@ -375,8 +375,8 @@ fn set_request_cookies(
 ) {
     let mut cookie_jar = cookie_jar.write();
     cookie_jar.remove_expired_cookies_for_url(url);
-    if let Some(cookie_list) = cookie_jar.cookies_for_url(url, CookieSource::HTTP) &&
-        let Ok(cookie_list_header_value) = HeaderValue::from_bytes(cookie_list.as_bytes())
+    if let Some(cookie_list) = cookie_jar.cookies_for_url(url, CookieSource::HTTP)
+        && let Ok(cookie_list_header_value) = HeaderValue::from_bytes(cookie_list.as_bytes())
     {
         headers.insert(header::COOKIE, cookie_list_header_value);
     }
@@ -968,14 +968,14 @@ pub(crate) async fn http_fetch(
                 // > There is no method cache entry match for request's method using request, and either
                 // > request's method is not a CORS-safelisted method or request's use-CORS-preflight flag
                 // > is set.
-                let method_mismatch = !method_cache_match &&
-                    (!is_cors_safelisted_method(&request.method) || request.use_cors_preflight);
+                let method_mismatch = !method_cache_match
+                    && (!is_cors_safelisted_method(&request.method) || request.use_cors_preflight);
 
                 // > There is at least one item in the CORS-unsafe request-header names with request's
                 // > header list for which there is no header-name cache entry match using request.
                 let header_mismatch = request.headers.iter().any(|(name, value)| {
-                    !cors_cache.match_header(request, name) &&
-                        !is_cors_safelisted_request_header(&name, &value)
+                    !cors_cache.match_header(request, name)
+                        && !is_cors_safelisted_request_header(&name, &value)
                 });
                 (method_mismatch, header_mismatch)
             };
@@ -1032,9 +1032,9 @@ pub(crate) async fn http_fetch(
     // Step 5: If either request’s response tainting or response’s type is "opaque",
     // and the cross-origin resource policy check with request’s origin, request’s client,
     // request’s destination, and internalResponse returns blocked, then return a network error.
-    if (request.response_tainting == ResponseTainting::Opaque ||
-        response.response_type == ResponseType::Opaque) &&
-        request.client.as_ref().is_some_and(|client| {
+    if (request.response_tainting == ResponseTainting::Opaque
+        || response.response_type == ResponseType::Opaque)
+        && request.client.as_ref().is_some_and(|client| {
             cross_origin_resource_policy_check(
                 &request.origin,
                 client,
@@ -1222,8 +1222,8 @@ fn location_url_for_response(
         });
 
     // Step 4. If location is a URL whose fragment is null, then set location’s fragment to requestFragment.
-    if let Some(Ok(ref mut location)) = location &&
-        location.fragment().is_none()
+    if let Some(Ok(ref mut location)) = location
+        && location.fragment().is_none()
     {
         location.set_fragment(request_fragment);
     }
@@ -1311,8 +1311,8 @@ pub async fn http_redirect_fetch(
 
     // Step 11: If internalResponse’s status is not 303, request’s body is non-null, and request’s
     // body’s source is null, then return a network error.
-    if response.actual_response().status != StatusCode::SEE_OTHER &&
-        request.body.as_ref().is_some_and(|b| b.source_is_null())
+    if response.actual_response().status != StatusCode::SEE_OTHER
+        && request.body.as_ref().is_some_and(|b| b.source_is_null())
     {
         return Response::network_error(NetworkError::ConnectionFailure);
     }
@@ -1411,9 +1411,9 @@ async fn http_network_or_cache_fetch(
     // TODO(#33616): Step 8. Run these steps, but abort when fetchParams is canceled:
     // Step 8.1. If request’s traversable for user prompts is "no-traversable"
     // and request’s redirect mode is "error", then set httpFetchParams to fetchParams and httpRequest to request.
-    let http_request = if fetch_params.request.traversable_for_user_prompts ==
-        TraversableForUserPrompts::NoTraversable &&
-        fetch_params.request.redirect_mode == RedirectMode::Error
+    let http_request = if fetch_params.request.traversable_for_user_prompts
+        == TraversableForUserPrompts::NoTraversable
+        && fetch_params.request.redirect_mode == RedirectMode::Error
     {
         http_fetch_params = fetch_params;
         &mut http_fetch_params.request
@@ -1483,8 +1483,8 @@ async fn http_network_or_cache_fetch(
     }
 
     // Step 8.10 If contentLength is non-null and httpRequest’s keepalive is true, then:
-    if http_request.keep_alive &&
-        let Some(content_length) = content_length
+    if http_request.keep_alive
+        && let Some(content_length) = content_length
     {
         // Step 8.10.1. Let inflightKeepaliveBytes be 0.
         // Step 8.10.2. Let group be httpRequest’s client’s fetch group.
@@ -1524,8 +1524,8 @@ async fn http_network_or_cache_fetch(
 
     // Step 8.11: If httpRequest’s referrer is a URL, then:
     match http_request.referrer {
-        Referrer::ReferrerUrl(ref http_request_referrer) |
-        Referrer::Client(ref http_request_referrer) => {
+        Referrer::ReferrerUrl(ref http_request_referrer)
+        | Referrer::Client(ref http_request_referrer) => {
             // Step 8.11.1: Let referrerValue be httpRequest’s referrer, serialized and isomorphic
             // encoded.
             if let Ok(referer) = http_request_referrer.as_str().parse::<Referer>() {
@@ -1549,8 +1549,8 @@ async fn http_network_or_cache_fetch(
 
     // Step 8.14: If httpRequest’s initiator is "prefetch", then set a structured field value given
     // (`Sec-Purpose`, the token "prefetch") in httpRequest’s header list.
-    if http_request.initiator == Initiator::Prefetch &&
-        let Ok(value) = HeaderValue::from_str("prefetch")
+    if http_request.initiator == Initiator::Prefetch
+        && let Ok(value) = HeaderValue::from_str("prefetch")
     {
         http_request.headers.insert("Sec-Purpose", value);
     }
@@ -1568,8 +1568,8 @@ async fn http_network_or_cache_fetch(
 
     // Step 8.19: If httpRequest’s header list contains `Range`, then append (`Accept-Encoding`,
     // `identity`) to httpRequest’s header list.
-    if http_request.headers.contains_key(header::RANGE) &&
-        let Ok(value) = HeaderValue::from_str("identity")
+    if http_request.headers.contains_key(header::RANGE)
+        && let Ok(value) = HeaderValue::from_str("identity")
     {
         http_request.headers.insert("Accept-Encoding", value);
     }
@@ -1600,16 +1600,16 @@ async fn http_network_or_cache_fetch(
             let mut authorization_value = None;
 
             // Substep 4
-            if let Some(basic) = auth_from_cache(&context.state.auth_cache, &current_url.origin()) &&
-                (!http_request.use_url_credentials || !has_credentials(&current_url))
+            if let Some(basic) = auth_from_cache(&context.state.auth_cache, &current_url.origin())
+                && (!http_request.use_url_credentials || !has_credentials(&current_url))
             {
                 authorization_value = Some(basic);
             }
 
             // Substep 5
-            if authentication_fetch_flag &&
-                authorization_value.is_none() &&
-                has_credentials(&current_url)
+            if authentication_fetch_flag
+                && authorization_value.is_none()
+                && has_credentials(&current_url)
             {
                 authorization_value = Some(Authorization::basic(
                     current_url.username(),
@@ -1745,10 +1745,10 @@ async fn http_network_or_cache_fetch(
     // TODO(#33616): Figure out what to do with request window objects
     // NOTE: Requiring a WWW-Authenticate header here is ad-hoc, but seems to match what other browsers are
     // doing. See Step 14.1.
-    if response.status.try_code() == Some(StatusCode::UNAUTHORIZED) &&
-        !cors_flag &&
-        include_credentials &&
-        response.headers.contains_key(WWW_AUTHENTICATE)
+    if response.status.try_code() == Some(StatusCode::UNAUTHORIZED)
+        && !cors_flag
+        && include_credentials
+        && response.headers.contains_key(WWW_AUTHENTICATE)
     {
         // TODO: Step 14.1 Spec says requires testing on multiple WWW-Authenticate headers
 
@@ -1918,13 +1918,13 @@ async fn block_for_cache_ready<'a>(
                         (CacheMode::OnlyIfCached, &RequestMode::SameOrigin) => {
                             (Some(response_from_cache.response), false)
                         },
-                        (CacheMode::OnlyIfCached, _) |
-                        (CacheMode::NoStore, _) |
-                        (CacheMode::Reload, _) => (None, false),
+                        (CacheMode::OnlyIfCached, _)
+                        | (CacheMode::NoStore, _)
+                        | (CacheMode::Reload, _) => (None, false),
                         (_, _) => (
                             Some(response_from_cache.response),
-                            *validation_status ==
-                                (ValidationStatus::Stale {
+                            *validation_status
+                                == (ValidationStatus::Stale {
                                     revalidate_in_background: false,
                                 }),
                         ),
@@ -1951,8 +1951,8 @@ async fn block_for_cache_ready<'a>(
                 } else {
                     // Substep 6
                     // If it's a stale-while-revalidate response, also refresh it in the background.
-                    let revalidate_in_background = *validation_status ==
-                        (ValidationStatus::Stale {
+                    let revalidate_in_background = *validation_status
+                        == (ValidationStatus::Stale {
                             revalidate_in_background: true,
                         });
                     if revalidate_in_background && cached_response.is_some() {
@@ -2112,8 +2112,8 @@ fn cross_origin_resource_policy_internal_check(
     for_navigation: &ForNavigation,
 ) -> CrossOriginResourcePolicy {
     // Step 1. If forNavigation is true and embedderPolicyValue is "unsafe-none", then return allowed.
-    if let ForNavigation::Yes = for_navigation &&
-        let EmbedderPolicyValue::UnsafeNone = embedder_policy_value
+    if let ForNavigation::Yes = for_navigation
+        && let EmbedderPolicyValue::UnsafeNone = embedder_policy_value
     {
         return CrossOriginResourcePolicy::Allowed;
     }
@@ -2139,8 +2139,8 @@ fn cross_origin_resource_policy_internal_check(
     match policy {
         Some("same-origin") => {
             // If origin is same origin with response’s URL’s origin, then return allowed.
-            if let Origin::Origin(request_origin) = origin &&
-                response
+            if let Origin::Origin(request_origin) = origin
+                && response
                     .url()
                     .is_some_and(|url| request_origin == &url.origin())
             {
@@ -2155,10 +2155,10 @@ fn cross_origin_resource_policy_internal_check(
                 // If all of the following are true
                 // origin is schemelessly same site with response’s URL’s origin
                 // origin’s scheme is "https" or response’s URL’s scheme is not "https"
-                if let Origin::Origin(request_origin) = origin &&
-                    is_schemelessy_same_site(request_origin, &response_url.origin()) &&
-                    (request_origin.scheme() == Some("https") ||
-                        response_url.scheme() != "https")
+                if let Origin::Origin(request_origin) = origin
+                    && is_schemelessy_same_site(request_origin, &response_url.origin())
+                    && (request_origin.scheme() == Some("https")
+                        || response_url.scheme() != "https")
                 {
                     return CrossOriginResourcePolicy::Allowed;
                 }
@@ -2188,6 +2188,125 @@ impl Drop for ResponseEndTimer {
         resource_fetch_timing_opt.as_ref().map_or((), |t| {
             t.set_attribute(ResourceAttribute::ResponseEnd);
         })
+    }
+}
+
+/// Decode a finished embedder response the same way the HTTP loader decodes
+/// a network body. The embedder returns the bytes it received.
+/// Returns the decoded chunks so the fetch target still sees each update.
+async fn decode_hook_response(response: &mut Response, is_secure_scheme: bool) -> Vec<Bytes> {
+    if response.is_network_error() {
+        return Vec::new();
+    }
+    let bytes = match &*response.body.lock() {
+        ResponseBody::Done(bytes) => bytes.clone(),
+        _ => return Vec::new(),
+    };
+    let mut builder =
+        HyperResponse::builder().status(response.status.try_code().unwrap_or(StatusCode::OK));
+    if let Some(headers) = builder.headers_mut() {
+        *headers = response.headers.clone();
+    }
+    let Ok(hyper_response) = builder.body(
+        Full::new(Bytes::from(bytes))
+            .map_err(|never| match never {})
+            .boxed(),
+    ) else {
+        return Vec::new();
+    };
+    let mut decoded = Decoder::detect(hyper_response, is_secure_scheme).into_body();
+    let mut chunks = Vec::new();
+    let mut out = Vec::new();
+    while let Some(chunk) = futures::StreamExt::next(&mut decoded).await {
+        match chunk {
+            Ok(bytes) => {
+                out.extend_from_slice(&bytes);
+                if !bytes.is_empty() {
+                    chunks.push(bytes);
+                }
+            },
+            Err(_) => {
+                *response = Response::network_error(NetworkError::DecompressionError);
+                return Vec::new();
+            },
+        }
+    }
+    *response.body.lock() = ResponseBody::Done(out);
+    response.headers.remove(header::CONTENT_ENCODING);
+    chunks
+}
+
+/// Stream decoded embedder bytes through the same done channel the HTTP loader uses.
+fn stream_hook_body(response: &Response, chunks: Vec<Bytes>, done_chan: &mut DoneChannel) {
+    if chunks.is_empty() || response.is_network_error() {
+        return;
+    }
+    let (done_sender, done_receiver) = unbounded_channel();
+    *done_chan = Some((done_sender.clone(), done_receiver));
+    let body = response.body.clone();
+    *body.lock() = ResponseBody::Receiving(Vec::new());
+    spawn_task(async move {
+        let mut collected = Vec::new();
+        for chunk in chunks {
+            collected.extend_from_slice(&chunk);
+            if done_sender.send(Data::Payload(chunk)).is_err() {
+                return;
+            }
+        }
+        *body.lock() = ResponseBody::Done(collected);
+        let _ = done_sender.send(Data::Done);
+    });
+}
+
+#[cfg(feature = "devtools")]
+fn send_hook_request_update(request: &Request, context: &FetchContext) {
+    let (Some(sender), Some(pipeline_id), Some(webview_id)) = (
+        context.devtools_chan.as_ref(),
+        request.pipeline_id,
+        request.target_webview_id,
+    ) else {
+        return;
+    };
+    let msg = prepare_devtools_request(
+        request.id.0,
+        request.current_url(),
+        request.method.clone(),
+        request.headers.clone(),
+        Some(Vec::new()),
+        pipeline_id,
+        Duration::from_millis(0),
+        Duration::from_millis(0),
+        request.destination,
+        request.destination == Destination::None,
+        webview_id.into(),
+    );
+    send_request_to_devtools(msg, sender);
+}
+
+async fn fetch_hook_response(request: &Request, context: &FetchContext) -> Response {
+    #[cfg(feature = "test-util")]
+    {
+        let security = Arc::new(Mutex::new(None));
+        let policy = crate::test_util::TestTlsPolicy {
+            ca_certificates: context.ca_certificates.clone(),
+            ignore_certificate_errors: context.ignore_certificate_errors,
+            override_manager: context.state.override_manager.clone(),
+            security: security.clone(),
+        };
+        return crate::test_util::TEST_TLS
+            .scope(policy, async {
+                let mut response = crate::network_hook::fetch_response(request).await;
+                if let Some(info) = security.lock().clone() {
+                    response.tls_security_info = Some(info);
+                }
+                response
+            })
+            .await;
+    }
+    #[cfg(not(feature = "test-util"))]
+    {
+        let _ = context;
+        crate::network_hook::fetch_response(request).await
     }
 }
 
@@ -2237,21 +2356,36 @@ async fn http_network_fetch(
 
     // Step 6. Let newConnection be "yes" if forceNewConnection is true; otherwise "no".
 
-    // An installed embedder network owns the HTTP hop. CORS, cookies, and
-    // redirect following stay in this loader and run on the returned response.
+    // The embedder network owns every HTTP hop. CORS, cookies, and redirect
+    // following stay in this loader and run on the returned response. A missing
+    // parser or network fails the load. Servo does not open HTTP, TLS, or dials.
     if !matches!(request.mode, RequestMode::WebSocket { .. }) {
-        if crate::network_hook::installed().is_some() {
-            let response = crate::network_hook::fetch_response(request).await;
-            if credentials_flag {
-                set_cookies_from_headers(&url, &response.headers, &context.state.cookie_jar);
-            }
-            context
-                .state
-                .hsts_list
-                .write()
-                .update_hsts_list_from_response(&url, &response.headers);
-            return response;
+        let mut response = fetch_hook_response(request, context).await;
+        let chunks = decode_hook_response(&mut response, url.is_secure_scheme()).await;
+        #[cfg(feature = "devtools")]
+        if !response.is_network_error() {
+            send_hook_request_update(request, context);
         }
+        if credentials_flag {
+            set_cookies_from_headers(&url, &response.headers, &context.state.cookie_jar);
+        }
+        context
+            .state
+            .hsts_list
+            .write()
+            .update_hsts_list_from_response(&url, &response.headers);
+        stream_hook_body(&response, chunks, done_chan);
+        // The outer fetch reports only the final response. A redirect hop still
+        // has to reach DevTools before the next hop replaces it.
+        if response
+            .actual_response()
+            .status
+            .try_code()
+            .is_some_and(|code| code.is_redirection())
+        {
+            send_response_to_devtools(request, context, &response, None);
+        }
+        return response;
     }
 
     // Step 7. Switch on request’s mode:
@@ -2546,22 +2680,22 @@ async fn http_network_fetch(
                     },
                 }
             } else {
-            let response_future = obtain_response(
-                fetch_params,
-                &context.state.client,
-                &url,
-                body,
-                Some(&request_id),
-                context,
-                fetch_terminated_sender,
-            );
+                let response_future = obtain_response(
+                    fetch_params,
+                    &context.state.client,
+                    &url,
+                    body,
+                    Some(&request_id),
+                    context,
+                    fetch_terminated_sender,
+                );
 
-            // This will only get the headers, the body is read later
-            let (response_stream, msg) = match response_future.await {
-                Ok(wrapped_response) => wrapped_response,
-                Err(error) => return Response::network_error(error),
-            };
-            (response_stream, msg)
+                // This will only get the headers, the body is read later
+                let (response_stream, msg) = match response_future.await {
+                    Ok(wrapped_response) => wrapped_response,
+                    Err(error) => return Response::network_error(error),
+                };
+                (response_stream, msg)
             }
         },
     };
@@ -2591,8 +2725,8 @@ async fn http_network_fetch(
             .host_str()
             .is_some_and(|host| context.state.hsts_list.read().is_host_secure(host));
 
-        if url.scheme() == "https" &&
-            let Some(strict_transport_security) = response_stream
+        if url.scheme() == "https"
+            && let Some(strict_transport_security) = response_stream
                 .headers()
                 .typed_get::<StrictTransportSecurity>()
         {
@@ -2638,8 +2772,8 @@ async fn http_network_fetch(
 
     #[cfg(feature = "devtools")]
     let (devtools_request, status, headers, devtools_chan) = {
-        if let Some(ref sender) = context.devtools_chan &&
-            let Some(msg) = msg
+        if let Some(ref sender) = context.devtools_chan
+            && let Some(msg) = msg
         {
             send_request_to_devtools(msg, sender);
         }
@@ -2924,10 +3058,10 @@ async fn cors_preflight_fetch(request: &Request, context: &FetchContext) -> Resp
         // and request’s credentials mode is "include" or methods does not contain `*`, then return a network error.
         if methods
             .iter()
-            .all(|method| *method.as_str() != *request.method.as_ref()) &&
-            !is_cors_safelisted_method(&request.method) &&
-            (request.credentials_mode == CredentialsMode::Include ||
-                methods.iter().all(|method| method.as_ref() != "*"))
+            .all(|method| *method.as_str() != *request.method.as_ref())
+            && !is_cors_safelisted_method(&request.method)
+            && (request.credentials_mode == CredentialsMode::Include
+                || methods.iter().all(|method| method.as_ref() != "*"))
         {
             return Response::network_error(NetworkError::CorsMethod);
         }
@@ -2944,9 +3078,9 @@ async fn cors_preflight_fetch(request: &Request, context: &FetchContext) -> Resp
         // `*` in headerNames as covering CORS non-wildcard request-header names.
         let header_names_set: HashSet<&HeaderName> = HashSet::from_iter(header_names.iter());
         if request.headers.iter().any(|(name, _)| {
-            is_cors_non_wildcard_request_header_name(name) &&
-                !header_names_set.contains(name) &&
-                !header_names_set.contains(&HeaderName::from_static("*"))
+            is_cors_non_wildcard_request_header_name(name)
+                && !header_names_set.contains(name)
+                && !header_names_set.contains(&HeaderName::from_static("*"))
         }) {
             return Response::network_error(NetworkError::CorsAuthorization);
         }
@@ -2956,9 +3090,9 @@ async fn cors_preflight_fetch(request: &Request, context: &FetchContext) -> Resp
         // mode is "include" or headerNames does not contain `*`, return a network error.
         let unsafe_names = get_cors_unsafe_header_names(&request.headers);
         for unsafe_name in unsafe_names.iter() {
-            if !header_names_set.contains(unsafe_name) &&
-                (request.credentials_mode == CredentialsMode::Include ||
-                    !header_names_set.contains(&HeaderName::from_static("*")))
+            if !header_names_set.contains(unsafe_name)
+                && (request.credentials_mode == CredentialsMode::Include
+                    || !header_names_set.contains(&HeaderName::from_static("*")))
             {
                 return Response::network_error(NetworkError::CorsHeaders);
             }
@@ -3052,22 +3186,22 @@ fn has_credentials(url: &ServoUrl) -> bool {
 }
 
 fn is_no_store_cache(headers: &HeaderMap) -> bool {
-    headers.contains_key(header::IF_MODIFIED_SINCE) |
-        headers.contains_key(header::IF_NONE_MATCH) |
-        headers.contains_key(header::IF_UNMODIFIED_SINCE) |
-        headers.contains_key(header::IF_MATCH) |
-        headers.contains_key(header::IF_RANGE)
+    headers.contains_key(header::IF_MODIFIED_SINCE)
+        | headers.contains_key(header::IF_NONE_MATCH)
+        | headers.contains_key(header::IF_UNMODIFIED_SINCE)
+        | headers.contains_key(header::IF_MATCH)
+        | headers.contains_key(header::IF_RANGE)
 }
 
 /// <https://fetch.spec.whatwg.org/#redirect-status>
 fn is_redirect_status(status: StatusCode) -> bool {
     matches!(
         status,
-        StatusCode::MOVED_PERMANENTLY |
-            StatusCode::FOUND |
-            StatusCode::SEE_OTHER |
-            StatusCode::TEMPORARY_REDIRECT |
-            StatusCode::PERMANENT_REDIRECT
+        StatusCode::MOVED_PERMANENTLY
+            | StatusCode::FOUND
+            | StatusCode::SEE_OTHER
+            | StatusCode::TEMPORARY_REDIRECT
+            | StatusCode::PERMANENT_REDIRECT
     )
 }
 
@@ -3122,8 +3256,8 @@ fn append_a_request_origin_header(request: &mut Request) {
 
     // Step 3. If request’s response tainting is "cors" or request’s mode is "websocket",
     //         then append (`Origin`, serializedOrigin) to request’s header list.
-    if request.response_tainting == ResponseTainting::CorsTainting ||
-        matches!(request.mode, RequestMode::WebSocket { .. })
+    if request.response_tainting == ResponseTainting::CorsTainting
+        || matches!(request.mode, RequestMode::WebSocket { .. })
     {
         request.headers.typed_insert(serialized_origin);
     }
@@ -3136,14 +3270,14 @@ fn append_a_request_origin_header(request: &mut Request) {
                     // Set serializedOrigin to `null`.
                     serialized_origin = headers::Origin::NULL;
                 },
-                ReferrerPolicy::NoReferrerWhenDowngrade |
-                ReferrerPolicy::StrictOrigin |
-                ReferrerPolicy::StrictOriginWhenCrossOrigin => {
+                ReferrerPolicy::NoReferrerWhenDowngrade
+                | ReferrerPolicy::StrictOrigin
+                | ReferrerPolicy::StrictOriginWhenCrossOrigin => {
                     // If request’s origin is a tuple origin, its scheme is "https", and
                     // request’s current URL’s scheme is not "https", then set serializedOrigin to `null`.
-                    if let ImmutableOrigin::Tuple(scheme, _, _) = &request_origin &&
-                        scheme == "https" &&
-                        request.current_url().scheme() != "https"
+                    if let ImmutableOrigin::Tuple(scheme, _, _) = &request_origin
+                        && scheme == "https"
+                        && request.current_url().scheme() != "https"
                     {
                         serialized_origin = headers::Origin::NULL;
                     }
@@ -3381,12 +3515,14 @@ async fn send_request_over_tor(
         );
         tls_config.alpn_protocols = vec![b"http/1.1".to_vec()];
         let connector = tokio_rustls::TlsConnector::from(StdArc::new(tls_config));
-        let server_name = rustls_pki_types::ServerName::try_from(host.to_string()).map_err(|_| {
-            NetworkError::HttpError(format!("Invalid TLS server name for Tor host {host}"))
-        })?;
-        let tls_stream = connector.connect(server_name, stream).await.map_err(|error| {
-            NetworkError::HttpError(format!("TLS over Tor failed: {error}"))
-        })?;
+        let server_name =
+            rustls_pki_types::ServerName::try_from(host.to_string()).map_err(|_| {
+                NetworkError::HttpError(format!("Invalid TLS server name for Tor host {host}"))
+            })?;
+        let tls_stream = connector
+            .connect(server_name, stream)
+            .await
+            .map_err(|error| NetworkError::HttpError(format!("TLS over Tor failed: {error}")))?;
         send_http1(TokioIo::new(tls_stream), hyper_request).await?
     } else {
         send_http1(TokioIo::new(stream), hyper_request).await?
@@ -3395,10 +3531,7 @@ async fn send_request_over_tor(
     let (parts, body) = response.into_parts();
     let boxed_body = body.map_err(Into::into).boxed();
     let response = HyperResponse::from_parts(parts, boxed_body);
-    Ok((
-        Decoder::detect(response, url.scheme() == "https"),
-        None,
-    ))
+    Ok((Decoder::detect(response, url.scheme() == "https"), None))
 }
 
 async fn send_http1<S>(

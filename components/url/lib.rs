@@ -10,7 +10,7 @@ pub mod encoding;
 pub mod extended;
 pub mod origin;
 
-pub use extended::{install_extended_url_parser, ExtendedUrl, ExtendedUrlParser};
+pub use extended::{install_extended_url_parser, parse_with_embedder, parser_installed, ExtendedUrl, ExtendedUrlParser};
 
 use std::collections::hash_map::DefaultHasher;
 use std::fmt;

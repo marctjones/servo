@@ -61,9 +61,7 @@ pub fn parse_ip_literal(host: &str) -> Option<IpAddr> {
 
 /// Addresses to dial for `host`.
 ///
-/// With no handler, the original host is returned as a single unresolved name
-/// only when embedder dials are not required. Callers that receive an unresolved
-/// name may use the system connect path.
+/// With no handler, a name is refused. Servo does not resolve it itself.
 pub async fn addresses_for_dial(host: &str) -> io::Result<DialTarget> {
     check_host(host)?;
 
@@ -82,14 +80,11 @@ pub async fn addresses_for_dial(host: &str) -> io::Result<DialTarget> {
         return Ok(DialTarget::Addresses(addrs));
     }
 
-    if crate::transport_dialer::embedder_dials_required() {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "DNS handler is required and none is installed",
-        ));
-    }
-
-    Ok(DialTarget::Unresolved(host.to_string()))
+    let _ = host;
+    Err(io::Error::new(
+        io::ErrorKind::PermissionDenied,
+        "DNS handler is required and none is installed",
+    ))
 }
 
 /// Host string a Tor dialer should receive.
@@ -108,13 +103,10 @@ pub async fn tor_dial_hosts(host: &str) -> io::Result<Vec<String>> {
     }
 
     let Some(handler) = dns_handler() else {
-        if crate::transport_dialer::embedder_dials_required() {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "DNS handler is required and none is installed",
-            ));
-        }
-        return Ok(vec![host.to_string()]);
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "DNS handler is required and none is installed",
+        ));
     };
 
     if handler.dns_over_tor() {

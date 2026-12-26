@@ -4,6 +4,7 @@
 
 #![deny(unsafe_code)]
 
+pub mod network_peer;
 pub mod transport;
 pub mod transport_policy;
 

@@ -120,3 +120,11 @@ workspace = true
 [[test]]
 name = "main"
 path = "tests/main.rs"
+
+[[test]]
+name = "seam_absent"
+path = "tests/seam_absent.rs"
+
+[[test]]
+name = "seam_installed"
+path = "tests/seam_installed.rs"

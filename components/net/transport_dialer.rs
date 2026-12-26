@@ -5,8 +5,8 @@
 //! Embedder dialer hooks for TCP and Unix sockets.
 //!
 //! Servo cannot depend on Rigging. Rigging installs these dialers before the
-//! engine starts. When embedder dials are required, Servo refuses its own
-//! `TcpStream` / Unix socket connect and does not fall back.
+//! engine starts. Servo refuses its own `TcpStream` / Unix socket connect
+//! and does not fall back. A missing embedder dialer fails the dial.
 //!
 //! When a DNS handler is installed, `dial_tcp` resolves through that handler
 //! and then dials an address. The TCP dialer does not receive a hostname that
@@ -75,7 +75,7 @@ pub fn unix_dialer() -> Option<Arc<dyn UnixDialer>> {
     UNIX_DIALER.get().cloned()
 }
 
-/// Dial TCP through the embedder, or through Servo when dials are not required.
+/// Dial TCP through the embedder. Servo does not open the socket itself.
 pub async fn dial_tcp(host: &str, port: u16) -> io::Result<TcpStream> {
     match crate::dns::addresses_for_dial(host).await? {
         crate::dns::DialTarget::Addresses(addrs) => {
@@ -104,25 +104,21 @@ async fn connect_one(host: &str, port: u16) -> io::Result<TcpStream> {
     if let Some(dialer) = tcp_dialer() {
         return dialer.connect(host.to_string(), port).await;
     }
-    if embedder_dials_required() {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "TCP dialer is required and none is installed",
-        ));
-    }
-    TcpStream::connect((host, port)).await
+    let _ = embedder_dials_required();
+    Err(io::Error::new(
+        io::ErrorKind::PermissionDenied,
+        "TCP dialer is required and none is installed",
+    ))
 }
 
-/// Dial a Unix socket through the embedder, or through Servo when dials are not required.
+/// Dial a Unix socket through the embedder. Servo does not open the socket itself.
 pub async fn dial_unix(path: &str) -> io::Result<UnixStream> {
     if let Some(dialer) = unix_dialer() {
         return dialer.connect(path.to_string()).await;
     }
-    if embedder_dials_required() {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "Unix dialer is required and none is installed",
-        ));
-    }
-    UnixStream::connect(path).await
+    let _ = embedder_dials_required();
+    Err(io::Error::new(
+        io::ErrorKind::PermissionDenied,
+        "Unix dialer is required and none is installed",
+    ))
 }

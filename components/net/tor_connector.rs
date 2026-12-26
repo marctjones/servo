@@ -14,7 +14,7 @@
 use futures::future::BoxFuture;
 use hyper::Uri;
 use hyper_util::rt::TokioIo;
-use log::{debug, error, info, warn};
+use log::{debug, info, warn};
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
@@ -23,7 +23,6 @@ use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 use tokio::sync::RwLock;
-use tokio_socks::tcp::Socks5Stream;
 use tower::Service;
 
 /// Byte stream returned by an in-process Tor dialer.
@@ -233,41 +232,9 @@ impl TorManager {
             return;
         }
 
-        info!("Checking Tor SOCKS5 proxy availability...");
-        *self.status.write().await = TorStatus::Checking;
-
-        let proxy_addr = self.proxy_addr.read().await.clone();
-
-        // Try to connect to the SOCKS5 proxy
-        match TcpStream::connect(&proxy_addr).await {
-            Ok(_stream) => {
-                info!("Tor SOCKS5 proxy available at {}", proxy_addr);
-                *self.status.write().await = TorStatus::Ready;
-            },
-            Err(e) => {
-                // Try alternative Tor Browser port
-                if proxy_addr == DEFAULT_TOR_SOCKS_ADDR {
-                    info!("Trying Tor Browser proxy at {}", TOR_BROWSER_SOCKS_ADDR);
-                    match TcpStream::connect(TOR_BROWSER_SOCKS_ADDR).await {
-                        Ok(_stream) => {
-                            info!(
-                                "Tor SOCKS5 proxy available at {} (Tor Browser)",
-                                TOR_BROWSER_SOCKS_ADDR
-                            );
-                            *self.proxy_addr.write().await = TOR_BROWSER_SOCKS_ADDR.to_string();
-                            *self.status.write().await = TorStatus::Ready;
-                            return;
-                        },
-                        Err(_) => {},
-                    }
-                }
-                warn!(
-                    "Tor SOCKS5 proxy not available at {}: {}. Make sure 'tor' is running.",
-                    proxy_addr, e
-                );
-                *self.status.write().await = TorStatus::Failed;
-            },
-        }
+        // Localhost SOCKS is not a Servo fallback. Tor needs an installed dialer.
+        warn!("No in-process Tor dialer is installed");
+        *self.status.write().await = TorStatus::Failed;
     }
 
     /// Start/check the Tor proxy (alias for check_proxy for API compatibility)
@@ -322,10 +289,8 @@ impl TorManager {
                 ));
             }
             let dial_hosts = crate::dns::tor_dial_hosts(host).await?;
-            let mut last_error = io::Error::new(
-                io::ErrorKind::NotFound,
-                "DNS handler returned no addresses",
-            );
+            let mut last_error =
+                io::Error::new(io::ErrorKind::NotFound, "DNS handler returned no addresses");
             for dial_host in dial_hosts {
                 debug!("Connecting to {dial_host}:{port} via in-process Tor dialer");
                 match dialer.connect(dial_host.clone(), port).await {
@@ -339,34 +304,11 @@ impl TorManager {
             return Err(last_error);
         }
 
-        crate::dns::check_host(host)?;
-
-        let status = self.status().await;
-        if !status.is_ready() {
-            return Err(io::Error::new(
-                io::ErrorKind::NotConnected,
-                format!("Tor proxy not ready: {:?}", status),
-            ));
-        }
-
-        let proxy_addr = self.proxy_addr.read().await.clone();
-        let target = (host, port);
-
-        debug!(
-            "Connecting to {}:{} via Tor SOCKS5 proxy at {}",
-            host, port, proxy_addr
-        );
-
-        // Connect through SOCKS5 proxy
-        let stream = Socks5Stream::connect(&proxy_addr[..], target)
-            .await
-            .map_err(|e| {
-                error!("Failed to connect to {}:{} via Tor: {}", host, port, e);
-                io::Error::new(io::ErrorKind::ConnectionRefused, e.to_string())
-            })?;
-
-        info!("Tor connection established to {}:{}", host, port);
-        Ok(TorConn::Socks(stream.into_inner()))
+        let _ = host;
+        Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "Tor dialer is required and none is installed",
+        ))
     }
 }
 

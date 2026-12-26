@@ -32,12 +32,21 @@ static PARSER: OnceLock<Arc<dyn ExtendedUrlParser>> = OnceLock::new();
 static RECORDS: Mutex<Option<HashMap<String, &'static ExtendedUrl>>> = Mutex::new(None);
 
 /// Install the embedder URL parser. A second install is refused.
-pub fn install_extended_url_parser(
-    parser: Arc<dyn ExtendedUrlParser>,
-) -> Result<(), &'static str> {
+pub fn install_extended_url_parser(parser: Arc<dyn ExtendedUrlParser>) -> Result<(), &'static str> {
     PARSER
         .set(parser)
         .map_err(|_| "extended URL parser is already installed")
+}
+
+/// Whether the embedder URL parser is installed.
+pub fn parser_installed() -> bool {
+    PARSER.get().is_some()
+}
+
+/// Parse `input` with the embedder parser, when one is installed.
+pub fn parse_with_embedder(input: &str) -> Option<ExtendedUrl> {
+    let parser = PARSER.get()?;
+    parser.parse(input)
 }
 
 pub(crate) fn looks_extended(input: &str) -> bool {
