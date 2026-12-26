@@ -321,7 +321,9 @@ pub(crate) async fn start_websocket(
     let mut dom_receiver = setup_dom_listener(dom_action_receiver, initiated_close.clone());
 
     let url = client.url();
-    let host = replace_host(url.host_str().expect("URL has no host"));
+    let original_host = url.host_str().expect("URL has no host");
+    crate::dns::check_host(original_host).map_err(Error::Io)?;
+    let host = replace_host(original_host);
     let mut net_url = client.url().into_url();
     net_url
         .set_host(Some(&host))
@@ -337,6 +339,12 @@ pub(crate) async fn start_websocket(
     // Race the entire connection attempt (including DNS, TCP and TLS) against
     // cancellation, so a stalled handshake cannot retain the DOM callback.
     let connection = async {
+        if !net_traits::transport_policy::transport_allowed(net_traits::transport::Transport::Tcp) {
+            return Err(Error::Io(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "TCP transport is disabled",
+            )));
+        }
         let try_socket = crate::transport_dialer::dial_tcp(&domain.to_string(), port).await;
         let socket = try_socket.map_err(Error::Io)?;
         let connector = TlsConnector::from(Arc::new(tls_config));

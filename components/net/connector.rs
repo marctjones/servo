@@ -71,8 +71,13 @@ impl Service<Destination> for ServoHttpConnector {
         let mut parts = dest.into_parts();
 
         if let Some(auth) = parts.authority {
-            let host = auth.host();
-            let host = replace_host(host);
+            let original = auth.host();
+            if let Err(error) = crate::dns::check_host(original) {
+                return Box::pin(async move {
+                    Err(ConnectionError::HttpError(BoxError::from(error)))
+                });
+            }
+            let host = replace_host(original);
 
             let authority = if let Some(port) = auth.port() {
                 format!("{}:{}", host, port.as_str())

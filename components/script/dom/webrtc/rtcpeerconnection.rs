@@ -508,6 +508,11 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
         proto: Option<HandleObject>,
         config: &RTCConfiguration,
     ) -> Fallible<DomRoot<RTCPeerConnection>> {
+        if !net_traits::transport_policy::udp_allowed() {
+            return Err(Error::NotSupported(Some(
+                "WebRTC is unavailable while UDP is disabled".into(),
+            )));
+        }
         Ok(RTCPeerConnection::new(cx, window, proto, config))
     }
 

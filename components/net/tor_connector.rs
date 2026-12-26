@@ -321,11 +321,25 @@ impl TorManager {
                     "In-process Tor dialer is not ready",
                 ));
             }
-            debug!("Connecting to {host}:{port} via in-process Tor dialer");
-            let stream = dialer.connect(host.to_string(), port).await?;
-            info!("Tor connection established to {host}:{port}");
-            return Ok(TorConn::Dialed(stream));
+            let dial_hosts = crate::dns::tor_dial_hosts(host).await?;
+            let mut last_error = io::Error::new(
+                io::ErrorKind::NotFound,
+                "DNS handler returned no addresses",
+            );
+            for dial_host in dial_hosts {
+                debug!("Connecting to {dial_host}:{port} via in-process Tor dialer");
+                match dialer.connect(dial_host.clone(), port).await {
+                    Ok(stream) => {
+                        info!("Tor connection established to {dial_host}:{port}");
+                        return Ok(TorConn::Dialed(stream));
+                    },
+                    Err(error) => last_error = error,
+                }
+            }
+            return Err(last_error);
         }
+
+        crate::dns::check_host(host)?;
 
         let status = self.status().await;
         if !status.is_ready() {

@@ -5,6 +5,7 @@
 #![deny(unsafe_code)]
 
 pub mod transport;
+pub mod transport_policy;
 
 use std::collections::hash_map::Entry;
 use std::fmt::{self, Debug, Display};

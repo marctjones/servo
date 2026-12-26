@@ -2291,18 +2291,27 @@ async fn http_network_fetch(
         // request’s current URL, includeCredentials, and newConnection.
         _ => {
             // Use transport info from the request instead of re-parsing the URL.
-            if fetch_params.request.transport == Transport::Quic {
+            let onion = url
+                .host_str()
+                .map(|h| h.ends_with(".onion"))
+                .unwrap_or(false);
+            let routed = match net_traits::transport_policy::route_http_transport(
+                fetch_params.request.transport,
+                onion,
+            ) {
+                Ok(transport) => transport,
+                Err(reason) => {
+                    return Response::network_error(NetworkError::HttpError(reason.into()));
+                },
+            };
+            if routed == Transport::Quic || fetch_params.request.transport == Transport::Quic {
                 return Response::network_error(NetworkError::HttpError(
                     "QUIC transport is not available".into(),
                 ));
             }
 
-            let is_unix_socket = fetch_params.request.transport == Transport::Unix;
-            let is_tor = fetch_params.request.transport == Transport::Tor
-                || url
-                    .host_str()
-                    .map(|h| h.ends_with(".onion"))
-                    .unwrap_or(false);
+            let is_unix_socket = routed == Transport::Unix;
+            let is_tor = routed == Transport::Tor;
 
             debug!(
                 "Transport check: url={}, transport={:?}, socket_path={:?}, unix_client={}, is_tor={}",
@@ -2320,28 +2329,11 @@ async fn http_network_fetch(
                 }
                 let tor_status = tor_manager.status().await;
                 if !tor_status.is_ready() {
-                    if url
-                        .host_str()
-                        .map(|h| h.ends_with(".onion"))
-                        .unwrap_or(false)
-                    {
-                        warn!("Tor not ready for .onion request: {:?}", tor_status);
-                        return Response::network_error(NetworkError::HttpError(format!(
-                            "Tor network not ready (status: {}). Enable Tor to access .onion sites.",
-                            tor_status.display_name()
-                        )));
-                    }
-
-                    if fetch_params.request.transport == Transport::Tor {
-                        warn!(
-                            "Tor not ready for explicit Tor transport request: {:?}",
-                            tor_status
-                        );
-                        return Response::network_error(NetworkError::HttpError(format!(
-                            "Tor network not ready (status: {}). Please wait for Tor to connect.",
-                            tor_status.display_name()
-                        )));
-                    }
+                    warn!("Tor not ready for request: {:?}", tor_status);
+                    return Response::network_error(NetworkError::HttpError(format!(
+                        "Tor network not ready (status: {}). Please wait for Tor to connect.",
+                        tor_status.display_name()
+                    )));
                 }
 
                 let host = url.host_str().unwrap_or("localhost").to_string();
@@ -2378,7 +2370,12 @@ async fn http_network_fetch(
                         )));
                     },
                 }
-            } else if is_unix_socket && context.state.unix_client.is_some() {
+            } else if is_unix_socket {
+                if context.state.unix_client.is_none() {
+                    return Response::network_error(NetworkError::HttpError(
+                        "Unix transport is disabled".into(),
+                    ));
+                }
                 let unix_client = context.state.unix_client.as_ref().unwrap();
                 let socket_path_str = match &fetch_params.request.unix_socket_path {
                     Some(path) => path.clone(),

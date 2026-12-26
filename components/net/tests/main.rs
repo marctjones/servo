@@ -8,6 +8,7 @@
 mod cookie;
 mod cookie_http_state;
 mod data_loader;
+mod dns;
 mod decoder;
 mod fetch;
 
