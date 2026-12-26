@@ -61,7 +61,6 @@ use crate::dom::bindings::trace::RootedTraceableBox;
 use crate::dom::csp::{GlobalCspReporting, Violation};
 use crate::dom::css::cssstylesheet::CSSStyleSheet;
 use crate::dom::globalscope::GlobalScope;
-use crate::dom::html::htmlscriptelement::substitute_with_local_script;
 use crate::dom::performance::performanceresourcetiming::InitiatorType;
 use crate::dom::promisenativehandler::Callback;
 use crate::dom::types::{
@@ -517,7 +516,7 @@ impl FetchResponseListener for ModuleContext {
         // moduleScript to the result of creating a WebAssembly module script given bodyBytes, settingsObject, response's URL, and options.
 
         // Step 7.1 Let sourceText be the result of UTF-8 decoding bodyBytes.
-        let (mut source_text, _) = UTF_8.decode_with_bom_removal(&self.data);
+        let (source_text, _) = UTF_8.decode_with_bom_removal(&self.data);
 
         match (module_type, mime_type) {
             // Step 7.2. If moduleType is "text", then set moduleScript to the result of creating a
@@ -529,12 +528,6 @@ impl FetchResponseListener for ModuleContext {
             // "javascript-or-wasm", then set moduleScript to the result of creating a JavaScript
             // module script given sourceText, settingsObject, response's URL, and options.
             (ModuleType::JavaScript, Some(mime)) if MimeClassifier::is_javascript(&mime) => {
-                if let Some(window) = global.downcast::<Window>() &&
-                    let Some(script_souce) = window.local_script_source()
-                {
-                    substitute_with_local_script(script_souce, &mut source_text, &final_url);
-                }
-
                 module_script = Some(ModuleTree::create_a_javascript_module_script(
                     cx,
                     source_text,

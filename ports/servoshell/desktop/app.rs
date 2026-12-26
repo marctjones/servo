@@ -276,16 +276,8 @@ impl ApplicationHandler<AppEvent> for App {
 }
 
 fn load_userscripts(userscripts_directory: Option<&Path>) -> std::io::Result<Vec<UserScript>> {
-    let mut userscripts = Vec::new();
-    if let Some(userscripts_directory) = &userscripts_directory {
-        let mut files = std::fs::read_dir(userscripts_directory)?
-            .map(|e| e.map(|entry| entry.path()))
-            .collect::<Result<Vec<_>, _>>()?;
-        files.sort_unstable();
-        for file in files {
-            let script = std::fs::read_to_string(&file)?;
-            userscripts.push(UserScript::new(script, Some(file)));
-        }
-    }
-    Ok(userscripts)
+    // Userscript bytes would enter the page from a local directory without
+    // asking the embedder network. The flag stays accepted and loads nothing.
+    let _ = userscripts_directory;
+    Ok(Vec::new())
 }

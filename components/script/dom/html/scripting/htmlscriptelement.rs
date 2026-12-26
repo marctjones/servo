@@ -5,8 +5,6 @@
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::ffi::CStr;
-use std::fs::read_to_string;
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -403,15 +401,7 @@ impl FetchResponseListener for ClassicContext {
             .unwrap_or(self.character_encoding);
 
         // Step 5.5. Let sourceText be the result of decoding bodyBytes to Unicode, using encoding as the fallback encoding.
-        let (mut source_text, _, _) = encoding.decode(&self.data);
-
-        let global = elem.global();
-
-        if let Some(window) = global.downcast::<Window>() &&
-            let Some(script_source) = window.local_script_source()
-        {
-            substitute_with_local_script(script_source, &mut source_text, &final_url);
-        }
+        let (source_text, _, _) = encoding.decode(&self.data);
 
         // Step 5.6. Let mutedErrors be true if response was CORS-cross-origin, and false otherwise.
         let mut script_options = ScriptOptions::External;
@@ -1460,22 +1450,6 @@ impl HTMLScriptElementMethods<crate::DomTypeHolder> for HTMLScriptElement {
     }
 }
 
-pub fn substitute_with_local_script(
-    script_source: &str,
-    script: &mut Cow<'_, str>,
-    url: &ServoUrl,
-) {
-    let mut path = PathBuf::from(script_source);
-    path = path.join(&url[url::Position::BeforeHost..url::Position::AfterPath]);
-    debug!("Attempting to read script stored at: {:?}", path);
-    match read_to_string(path.clone()) {
-        Ok(local_script) => {
-            debug!("Found script stored at: {:?}", path);
-            *script = Cow::Owned(local_script);
-        },
-        Err(why) => warn!("Could not restore script from file {:?}", why),
-    }
-}
 
 #[derive(Clone, Copy)]
 enum ExternalScriptKind {

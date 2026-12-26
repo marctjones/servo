@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::str::FromStr;
 #[cfg(any(target_os = "android", target_env = "ohos"))]
 use std::sync::OnceLock;
-use std::{env, fmt};
+use std::fmt;
 
 use bpaf::*;
 use euclid::Size2D;
@@ -22,8 +22,6 @@ use servo::{
     DeviceIndependentPixel, DiagnosticsLogging, DiagnosticsLoggingOption, Opts, OutputOptions,
     PrefValue, Preferences,
 };
-use url::Url;
-
 use crate::VERSION;
 
 /// Preferences enabled when servoshell is launched with the `--enable-experimental-web-platform-features` flag.
@@ -291,15 +289,10 @@ fn parse_resolution_string(
 /// Parse a space or comma-separated list of stylesheet paths into a vector of
 /// [`UserStyleSheet`].
 fn parse_user_stylesheets(string: String) -> Result<Vec<Rc<UserStyleSheet>>, std::io::Error> {
-    let mut results = Vec::new();
-    for path_string in string.split([' ', ',']) {
-        let path = env::current_dir()?.join(path_string);
-        results.push(Rc::new(UserStyleSheet::new(
-            read_to_string(&path)?,
-            Url::from_file_path(&path).unwrap(),
-        )));
-    }
-    Ok(results)
+    // A user stylesheet would apply local CSS to every page without asking
+    // the embedder network. The flag stays accepted and loads nothing.
+    let _ = string;
+    Ok(Vec::new())
 }
 
 /// This is a helper function that fulfills the following parsing task

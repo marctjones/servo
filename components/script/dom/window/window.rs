@@ -3872,6 +3872,9 @@ impl Window {
         self.unminified_css_dir.borrow().clone()
     }
 
+    // The option is stored for the embedder API. Script loads no longer read
+    // a local directory, so nothing on the load path calls this.
+    #[allow(dead_code)]
     pub(crate) fn local_script_source(&self) -> &Option<String> {
         &self.local_script_source
     }
