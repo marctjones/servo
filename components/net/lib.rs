@@ -14,6 +14,7 @@ mod disk_cache;
 pub mod dns;
 pub mod embedder;
 pub mod filemanager_thread;
+#[cfg(feature = "test-util")]
 mod hosts;
 pub mod hsts;
 pub mod http_cache;
@@ -24,8 +25,6 @@ pub mod protocols;
 pub mod request_interceptor;
 pub mod resource_thread;
 pub mod subresource_integrity;
-pub mod tor_connector;
-pub mod transport_dialer;
 pub mod transport_url;
 #[cfg(feature = "test-util")]
 pub mod test_util;
@@ -42,6 +41,7 @@ pub mod fetch {
 /// A module for re-exports of items used in unit tests.
 pub mod test {
     pub use crate::decoder::{BodyStreamError, DECODER_BUFFER_SIZE, map_decode_error};
+    #[cfg(feature = "test-util")]
     pub use crate::hosts::parse_hostsfile;
     pub use crate::http_loader::HttpState;
 }

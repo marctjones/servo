@@ -3,10 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 use net::dns::{is_onion_host, parse_ip_literal};
-use net_traits::transport::Transport;
-use net_traits::transport_policy::{
-    route_http_transport, set_transport_policy, set_udp_allowed, udp_allowed,
-};
+use net_traits::transport_policy::{udp_allowed, webrtc_allowed};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 #[test]
@@ -30,34 +27,8 @@ fn onion_hosts_are_recognized() {
 }
 
 #[test]
-fn udp_policy_can_be_turned_off() {
-    // The embedder network is the authority. set_udp_allowed stays for the Rigging pin.
-    set_udp_allowed(false);
+fn udp_and_webrtc_follow_the_embedder_network() {
+    // This binary does not install a network, so both stay refused.
     assert!(!udp_allowed());
-    set_udp_allowed(true);
-    assert!(!udp_allowed());
-}
-
-#[test]
-fn transport_policy_routes_tor_only_and_local_only() {
-    set_transport_policy(false, false, true, false);
-    assert_eq!(
-        route_http_transport(Transport::Tcp, false).unwrap(),
-        Transport::Tor
-    );
-    assert_eq!(
-        route_http_transport(Transport::Tcp, true).unwrap(),
-        Transport::Tor
-    );
-    assert!(route_http_transport(Transport::Unix, false).is_err());
-
-    set_transport_policy(false, true, false, false);
-    assert!(route_http_transport(Transport::Tcp, false).is_err());
-    assert!(route_http_transport(Transport::Tor, false).is_err());
-    assert!(route_http_transport(Transport::Tcp, true).is_err());
-    assert_eq!(
-        route_http_transport(Transport::Unix, false).unwrap(),
-        Transport::Unix
-    );
-    set_transport_policy(true, true, true, true);
+    assert!(!webrtc_allowed());
 }

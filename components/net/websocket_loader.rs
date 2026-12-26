@@ -12,34 +12,36 @@ use http::HeaderMap;
 use http::header::HeaderValue;
 use net_traits::request::{RequestBuilder, RequestMode};
 use net_traits::CookieSource;
-use tungstenite::error::{Error, UrlError};
 
 use crate::http_loader::HttpState;
 
 /// Create a Request object for the initial HTTP request.
 /// This request contains `Origin`, `Sec-WebSocket-Protocol`, `Authorization`,
 /// and `Cookie` headers as appropriate.
-/// Returns an error if any header values are invalid or tungstenite cannot create
-/// the desired request.
+/// Returns an error if any header values are invalid.
 pub fn create_handshake_request(
     request: RequestBuilder,
     http_state: Arc<HttpState>,
-) -> Result<net_traits::request::Request, Error> {
+) -> Result<net_traits::request::Request, String> {
     let origin = request.url.origin();
 
     let mut headers = HeaderMap::new();
     headers.insert(
         "Origin",
-        HeaderValue::from_str(request.url.origin().ascii_serialization().as_ref())?,
+        HeaderValue::from_str(request.url.origin().ascii_serialization().as_ref())
+            .map_err(|error| error.to_string())?,
     );
 
     let host = format!(
         "{}",
         origin
             .host()
-            .ok_or_else(|| Error::Url(UrlError::NoHostName))?
+            .ok_or_else(|| "WebSocket URL has no host".to_string())?
     );
-    headers.insert("Host", HeaderValue::from_str(&host)?);
+    headers.insert(
+        "Host",
+        HeaderValue::from_str(&host).map_err(|error| error.to_string())?,
+    );
 
     // https://websockets.spec.whatwg.org/#concept-websocket-establish
     // 3. Append (`Upgrade`, `websocket`) to request’s header list.
@@ -71,13 +73,19 @@ pub fn create_handshake_request(
     };
     if !protocols.is_empty() {
         let protocols = protocols.join(",");
-        headers.insert("Sec-WebSocket-Protocol", HeaderValue::from_str(&protocols)?);
+        headers.insert(
+            "Sec-WebSocket-Protocol",
+            HeaderValue::from_str(&protocols).map_err(|error| error.to_string())?,
+        );
     }
 
     let mut cookie_jar = http_state.cookie_jar.write();
     cookie_jar.remove_expired_cookies_for_url(&request.url);
     if let Some(cookie_list) = cookie_jar.cookies_for_url(&request.url, CookieSource::HTTP) {
-        headers.insert("Cookie", HeaderValue::from_str(&cookie_list)?);
+        headers.insert(
+            "Cookie",
+            HeaderValue::from_str(&cookie_list).map_err(|error| error.to_string())?,
+        );
     }
 
     if request.url.password().is_some() || request.url.username() != "" {
