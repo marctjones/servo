@@ -312,7 +312,7 @@ impl crate::network_hook::Network for TestNetwork {
     }
 }
 
-async fn test_file_read(url: &str) -> Result<crate::network_hook::DataResponse, String> {
+pub async fn test_file_read(url: &str) -> Result<crate::network_hook::DataResponse, String> {
     let parsed = url::Url::parse(url).map_err(|error| error.to_string())?;
     let path = parsed
         .to_file_path()
@@ -355,7 +355,7 @@ tokio::task_local! {
     pub static TEST_TLS: TestTlsPolicy;
 }
 
-async fn test_http_fetch(
+pub async fn test_http_fetch(
     request: crate::network_hook::DataRequest,
 ) -> Result<crate::network_hook::DataResponse, String> {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();

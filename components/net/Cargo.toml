@@ -135,3 +135,7 @@ path = "tests/seam_absent.rs"
 [[test]]
 name = "seam_installed"
 path = "tests/seam_installed.rs"
+
+[[test]]
+name = "policy"
+path = "tests/policy.rs"
