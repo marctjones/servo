@@ -763,26 +763,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "async-tungstenite"
-version = "0.35.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d6ab5b7664abf9ccae07576888c72bc93750c7090c1ff4ffee9317cc05d11618"
-dependencies = [
- "atomic-waker",
- "futures-core",
- "futures-io",
- "futures-task",
- "futures-util",
- "log",
- "pin-project-lite",
- "rustls-pki-types",
- "tokio",
- "tokio-rustls",
- "tungstenite",
- "webpki-roots",
-]
-
-[[package]]
 name = "atomic-waker"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9787,7 +9767,6 @@ version = "0.9.0"
 dependencies = [
  "async-compression",
  "async-recursion",
- "async-tungstenite",
  "aws-lc-rs",
  "base64 0.23.1",
  "bytes",
@@ -9806,7 +9785,6 @@ dependencies = [
  "hyper",
  "hyper-rustls",
  "hyper-util",
- "hyperlocal",
  "imsz",
  "ipc-channel",
  "itertools 0.15.0",
@@ -9853,7 +9831,6 @@ dependencies = [
  "time",
  "tokio",
  "tokio-rustls",
- "tokio-socks",
  "tokio-stream",
  "tokio-util",
  "tower",
@@ -9861,7 +9838,6 @@ dependencies = [
  "tungstenite",
  "url",
  "uuid",
- "walkdir",
  "webpki-roots",
  "webrender_api",
 ]
@@ -11732,18 +11708,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tokio-socks"
-version = "0.5.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a7e2948f60dbe26b35f2c7fb74ac2854c1fddded0fe9d7548fcc674a246f7615"
-dependencies = [
- "either",
- "futures-util",
- "thiserror 1.0.69",
- "tokio",
-]
-
-[[package]]
 name = "tokio-stream"
 version = "0.1.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -12060,8 +12024,6 @@ dependencies = [
  "httparse",
  "log",
  "rand 0.10.4",
- "rustls",
- "rustls-pki-types",
  "sha1 0.11.0",
  "thiserror 2.0.21",
 ]

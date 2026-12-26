@@ -17,7 +17,6 @@ use std::borrow::ToOwned;
 use std::cell::LazyCell;
 use std::collections::{BTreeMap, HashMap};
 use std::io::Cursor;
-use std::net::{SocketAddr, SocketAddrV4};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 use std::{env, fmt, process, thread};
@@ -141,24 +140,14 @@ pub fn start_server(
     event_loop_waker: Box<dyn EventLoopWaker>,
     default_preferences: Preferences,
 ) {
-    let handler = Handler::new(embedder_sender, event_loop_waker, default_preferences);
-
-    thread::Builder::new()
-        .name("WebDriverHttpServer".to_owned())
-        .spawn(move || {
-            let address = SocketAddrV4::new("0.0.0.0".parse().unwrap(), port);
-            match webdriver::server::start(
-                SocketAddr::V4(address),
-                vec![],
-                vec![],
-                handler,
-                extension_routes(),
-            ) {
-                Ok(listening) => info!("WebDriver server listening on {}", listening.socket),
-                Err(e) => panic!("Unable to start WebDriver HTTP server {e:?}"),
-            }
-        })
-        .expect("Thread spawning failed");
+    // WebDriver has no embedder network hook. Do not bind a TCP listener.
+    let _ = (
+        port,
+        embedder_sender,
+        event_loop_waker,
+        default_preferences,
+    );
+    error!("WebDriver TCP listen refused: the embedder network does not own this socket");
 }
 
 struct Handler {

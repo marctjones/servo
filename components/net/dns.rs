@@ -4,13 +4,13 @@
 
 //! Embedder DNS hook.
 //!
-//! When a handler is installed, every name is checked before any resolver runs.
-//! Servo then dials the returned addresses. Standalone Servo keeps the system
-//! resolver inside the TCP connect when no handler is required.
+//! Page loads do not resolve names inside Servo. The install API stays so an
+//! embedder that still registers a handler can do so. Servo does not run the
+//! system resolver for a load.
 
 use std::future::Future;
 use std::io;
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 
@@ -59,90 +59,8 @@ pub fn parse_ip_literal(host: &str) -> Option<IpAddr> {
     trimmed.parse().ok()
 }
 
-/// Addresses to dial for `host`.
-///
-/// With no handler, a name is refused. Servo does not resolve it itself.
-pub async fn addresses_for_dial(host: &str) -> io::Result<DialTarget> {
-    check_host(host)?;
-
-    if let Some(ip) = parse_ip_literal(host) {
-        return Ok(DialTarget::Addresses(vec![ip]));
-    }
-
-    if let Some(handler) = dns_handler() {
-        let addrs = handler.resolve(host.to_string()).await?;
-        if addrs.is_empty() {
-            return Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                "DNS handler returned no addresses",
-            ));
-        }
-        return Ok(DialTarget::Addresses(addrs));
-    }
-
-    let _ = host;
-    Err(io::Error::new(
-        io::ErrorKind::PermissionDenied,
-        "DNS handler is required and none is installed",
-    ))
-}
-
-/// Host string a Tor dialer should receive.
-///
-/// `.onion` names and Tor DNS keep the hostname. Other modes resolve first and
-/// return one address at a time through [`tor_dial_hosts`].
-pub async fn tor_dial_hosts(host: &str) -> io::Result<Vec<String>> {
-    check_host(host)?;
-
-    if is_onion_host(host) {
-        return Ok(vec![host.to_string()]);
-    }
-
-    if parse_ip_literal(host).is_some() {
-        return Ok(vec![host.to_string()]);
-    }
-
-    let Some(handler) = dns_handler() else {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "DNS handler is required and none is installed",
-        ));
-    };
-
-    if handler.dns_over_tor() {
-        return Ok(vec![host.to_string()]);
-    }
-
-    let addrs = handler.resolve(host.to_string()).await?;
-    if addrs.is_empty() {
-        return Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            "DNS handler returned no addresses",
-        ));
-    }
-    Ok(addrs.into_iter().map(|ip| ip.to_string()).collect())
-}
-
 /// Whether `host` is a Tor onion name.
 pub fn is_onion_host(host: &str) -> bool {
     let host = host.trim_end_matches('.').to_ascii_lowercase();
     host == "onion" || host.ends_with(".onion")
-}
-
-/// Result of preparing a TCP dial.
-#[derive(Debug)]
-pub enum DialTarget {
-    /// Already resolved, or an IP literal.
-    Addresses(Vec<IpAddr>),
-    /// Standalone Servo may pass this name to the system connect.
-    Unresolved(String),
-}
-
-/// Socket addresses for a resolved dial.
-pub fn socket_addrs(addrs: &[IpAddr], port: u16) -> Vec<SocketAddr> {
-    addrs
-        .iter()
-        .copied()
-        .map(|ip| SocketAddr::new(ip, port))
-        .collect()
 }

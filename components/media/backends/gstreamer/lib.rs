@@ -348,13 +348,15 @@ impl AudioBackend for GStreamerBackend {
 }
 
 impl WebRtcBackend for GStreamerBackend {
-    type Controller = webrtc::GStreamerWebRtcController;
+    type Controller = webrtc::RefusedWebRtcController;
 
     fn construct_webrtc_controller(
         signaller: Box<dyn WebRtcSignaller>,
         thread: WebRtcController,
     ) -> Self::Controller {
-        webrtc::construct(signaller, thread).expect("WebRTC creation failed")
+        // ICE and STUN sockets are not carried by the embedder. Do not create webrtcbin.
+        let _ = (signaller, thread);
+        webrtc::RefusedWebRtcController
     }
 }
 

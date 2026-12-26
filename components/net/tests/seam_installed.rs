@@ -133,13 +133,6 @@ fn fetch_context() -> FetchContext {
             http_cache: net::http_cache::HttpCache::new(
                 net::http_cache::HttpCacheAssignment::Public,
             ),
-            client: net::connector::create_http_client(net::connector::create_tls_config(
-                net::connector::CACertificates::Default,
-                false,
-                override_manager.clone(),
-            )),
-            unix_client: None,
-            tor_manager: Arc::new(net::tor_connector::TorManager::new()),
             override_manager,
             embedder_proxy: sender.clone(),
         }),

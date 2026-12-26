@@ -14,8 +14,7 @@
 use std::borrow::ToOwned;
 use std::collections::HashMap;
 use std::io::Read;
-use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
-use std::str::FromStr;
+use std::net::{Shutdown, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
@@ -181,77 +180,11 @@ impl DevtoolsInstance {
         receiver: Receiver<DevtoolsControlMsg>,
         embedder: EmbedderProxy,
     ) -> Option<Self> {
-        let address = if pref!(devtools_server_listen_address).is_empty() {
-            SocketAddr::new(Ipv4Addr::new(127, 0, 0, 1).into(), 7000)
-        } else if let Ok(addr) = SocketAddr::from_str(&pref!(devtools_server_listen_address)) {
-            addr
-        } else if let Ok(port) = pref!(devtools_server_listen_address).parse() {
-            SocketAddr::new(Ipv4Addr::new(127, 0, 0, 1).into(), port)
-        } else {
-            SocketAddr::new(Ipv4Addr::new(127, 0, 0, 1).into(), 7000)
-        };
-        println!("Binding devtools to {address}");
-
-        let bound = TcpListener::bind(address).ok().and_then(|l| {
-            l.local_addr()
-                .map(|addr| addr.port())
-                .ok()
-                .map(|port| (l, port))
-        });
-
-        // A token shared with the embedder to bypass permission prompt.
-        let port = if bound.is_some() {
-            Ok(address.port())
-        } else {
-            Err(())
-        };
+        // DevTools has no embedder network hook. Do not bind a TCP listener.
         let token = format!("{:X}", rng().next_u32());
-        embedder.send(EmbedderMsg::OnDevtoolsStarted(port, token.clone()));
-
-        let listener = match bound {
-            Some((l, _)) => l,
-            None => {
-                return None;
-            },
-        };
-
-        // Create basic actors
-        let mut registry = ActorRegistry::default();
-        RootActor::register(&mut registry);
-
-        let instance = Self {
-            registry: Arc::new(registry),
-            id_map: Arc::new(Mutex::new(IdMap::default())),
-            browsing_contexts: FxHashMap::default(),
-            pipelines: FxHashMap::default(),
-            sender: sender.clone(),
-            receiver,
-            actor_requests: HashMap::new(),
-            actor_workers: FxHashMap::default(),
-            connections: Default::default(),
-            next_resource_id: 1,
-        };
-
-        thread::Builder::new()
-            .name("DevtoolsCliAcceptor".to_owned())
-            .spawn(move || {
-                // accept connections and process them, spawning a new thread for each one
-                for stream in listener.incoming() {
-                    let mut stream = stream.expect("Can't retrieve stream");
-                    if !allow_devtools_client(&mut stream, &embedder, &token) {
-                        continue;
-                    };
-                    // connection succeeded and accepted
-                    sender
-                        .send(DevtoolsControlMsg::FromChrome(
-                            ChromeToDevtoolsControlMsg::AddClient(stream),
-                        ))
-                        .unwrap();
-                }
-            })
-            .expect("Thread spawning failed");
-
-        Some(instance)
+        embedder.send(EmbedderMsg::OnDevtoolsStarted(Err(()), token));
+        let _ = (sender, receiver);
+        None
     }
 
     fn run(mut self) {

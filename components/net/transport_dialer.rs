@@ -4,17 +4,11 @@
 
 //! Embedder dialer hooks for TCP and Unix sockets.
 //!
-//! Servo cannot depend on Rigging. Rigging installs these dialers before the
-//! engine starts. Servo refuses its own `TcpStream` / Unix socket connect
-//! and does not fall back. A missing embedder dialer fails the dial.
-//!
-//! When a DNS handler is installed, `dial_tcp` resolves through that handler
-//! and then dials an address. The TCP dialer does not receive a hostname that
-//! would make the system resolver run.
+//! Rigging installs these dialers before the engine starts. Page loads go
+//! through the embedder network hook. Servo does not open sockets itself.
 
 use std::future::Future;
 use std::io;
-use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -73,52 +67,4 @@ pub fn install_unix_dialer(dialer: Arc<dyn UnixDialer>) -> Result<(), Arc<dyn Un
 /// The installed Unix dialer, if the embedder registered one.
 pub fn unix_dialer() -> Option<Arc<dyn UnixDialer>> {
     UNIX_DIALER.get().cloned()
-}
-
-/// Dial TCP through the embedder. Servo does not open the socket itself.
-pub async fn dial_tcp(host: &str, port: u16) -> io::Result<TcpStream> {
-    match crate::dns::addresses_for_dial(host).await? {
-        crate::dns::DialTarget::Addresses(addrs) => {
-            connect_resolved(&crate::dns::socket_addrs(&addrs, port)).await
-        },
-        crate::dns::DialTarget::Unresolved(name) => connect_unresolved(&name, port).await,
-    }
-}
-
-async fn connect_resolved(addrs: &[SocketAddr]) -> io::Result<TcpStream> {
-    let mut last_error = io::Error::new(io::ErrorKind::NotFound, "no addresses to dial");
-    for addr in addrs {
-        match connect_one(&addr.ip().to_string(), addr.port()).await {
-            Ok(stream) => return Ok(stream),
-            Err(error) => last_error = error,
-        }
-    }
-    Err(last_error)
-}
-
-async fn connect_unresolved(host: &str, port: u16) -> io::Result<TcpStream> {
-    connect_one(host, port).await
-}
-
-async fn connect_one(host: &str, port: u16) -> io::Result<TcpStream> {
-    if let Some(dialer) = tcp_dialer() {
-        return dialer.connect(host.to_string(), port).await;
-    }
-    let _ = embedder_dials_required();
-    Err(io::Error::new(
-        io::ErrorKind::PermissionDenied,
-        "TCP dialer is required and none is installed",
-    ))
-}
-
-/// Dial a Unix socket through the embedder. Servo does not open the socket itself.
-pub async fn dial_unix(path: &str) -> io::Result<UnixStream> {
-    if let Some(dialer) = unix_dialer() {
-        return dialer.connect(path.to_string()).await;
-    }
-    let _ = embedder_dials_required();
-    Err(io::Error::new(
-        io::ErrorKind::PermissionDenied,
-        "Unix dialer is required and none is installed",
-    ))
 }

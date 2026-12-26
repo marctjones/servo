@@ -17,18 +17,28 @@ test = false
 doctest = false
 
 [features]
-aws-lc-rs = ["dep:aws-lc-rs", "rustls/aws-lc-rs"]
+aws-lc-rs = ["dep:aws-lc-rs", "rustls?/aws-lc-rs"]
 devtools = ["dep:devtools_traits"]
-test-util = ["hyper-util/server-graceful", "dep:servo-default-resources", "net_traits/test-util"]
+test-util = [
+    "dep:servo-default-resources",
+    "net_traits/test-util",
+    "dep:hyper",
+    "dep:hyper-rustls",
+    "dep:hyper-util",
+    "dep:rustls",
+    "dep:rustls-platform-verifier",
+    "dep:tokio-rustls",
+    "dep:tower",
+    "dep:webpki-roots",
+    "hyper-util/server-graceful",
+    "aws-lc-rs",
+]
 tracing = ["dep:tracing"]
 
 [dependencies]
 aws-lc-rs = { workspace = true, optional = true }
 async-compression = { workspace = true, features = ["brotli", "gzip", "tokio", "zlib", "zstd"] }
 async-recursion = { workspace = true }
-async-tungstenite = { workspace = true }
-# Using tokio-socks for SOCKS5 proxy connection to Tor
-tokio-socks = "0.5"
 base64 = { workspace = true }
 bytes = { workspace = true }
 content-security-policy = { workspace = true }
@@ -45,10 +55,9 @@ futures-util = { workspace = true }
 headers = { workspace = true }
 http = { workspace = true }
 http-body-util = { workspace = true }
-hyper = { workspace = true, features = ["client", "http1", "http2"] }
-hyper-rustls = { workspace = true }
-hyper-util = { workspace = true }
-hyperlocal = "0.9"
+hyper = { workspace = true, features = ["client", "http1", "http2"], optional = true }
+hyper-rustls = { workspace = true, optional = true }
+hyper-util = { workspace = true, optional = true }
 hyper_serde = { workspace = true }
 imsz = { workspace = true }
 ipc-channel = { workspace = true }
@@ -71,9 +80,9 @@ rand = { workspace = true }
 regex = { workspace = true }
 resvg = { workspace = true }
 rustc-hash = { workspace = true }
-rustls = { workspace = true }
+rustls = { workspace = true, optional = true }
 rustls-pki-types = { workspace = true }
-rustls-platform-verifier = { workspace = true }
+rustls-platform-verifier = { workspace = true, optional = true }
 rusqlite = { workspace = true }
 serde = { workspace = true }
 servo-base = { workspace = true }
@@ -90,16 +99,15 @@ smallvec = { workspace = true }
 tempfile = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["fs", "macros", "rt-multi-thread", "sync"] }
-tokio-rustls = { workspace = true }
+tokio-rustls = { workspace = true, optional = true }
 tokio-stream = { workspace = true }
 tokio-util = { workspace = true, features = ["codec", "io"] }
-tower = { workspace = true }
+tower = { workspace = true, optional = true }
 tracing = { workspace = true, optional = true }
 tungstenite = { workspace = true }
 url = { workspace = true }
 uuid = { workspace = true }
-walkdir = { workspace = true }
-webpki-roots = { workspace = true }
+webpki-roots = { workspace = true, optional = true }
 webrender_api = { workspace = true }
 
 [dev-dependencies]

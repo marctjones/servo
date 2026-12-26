@@ -4,62 +4,45 @@
 
 use std::collections::HashSet;
 use std::iter::FromIterator;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Arc as StdArc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use async_recursion::async_recursion;
-use content_security_policy::percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
-#[cfg(feature = "devtools")]
-use devtools_traits::HttpResponseBody as DevtoolsHttpResponseBody;
 use embedder_traits::{AuthenticationResponse, GenericEmbedderProxy};
-use futures::{TryFutureExt, TryStreamExt, future};
 use headers::authorization::Basic;
 use headers::{
     AccessControlAllowCredentials, AccessControlAllowHeaders, AccessControlAllowMethods,
     AccessControlMaxAge, AccessControlRequestMethod, Authorization, CacheControl, ContentLength,
-    HeaderMapExt, IfModifiedSince, LastModified, Pragma, Referer, StrictTransportSecurity,
+    HeaderMapExt, Pragma, Referer,
     UserAgent,
 };
 use http::header::{
     self, ACCEPT, ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_HEADERS, AUTHORIZATION,
-    CONTENT_ENCODING, CONTENT_LANGUAGE, CONTENT_LOCATION, CONTENT_TYPE, HeaderValue, RANGE,
+    CONTENT_ENCODING, CONTENT_LANGUAGE, CONTENT_LOCATION, CONTENT_TYPE, HeaderName, HeaderValue, RANGE,
     WWW_AUTHENTICATE,
 };
-use http::{HeaderMap, Method, Request as HyperRequest, StatusCode};
-use http_body_util::combinators::BoxBody;
-use http_body_util::{BodyExt, Full};
-use hyper::Response as HyperResponse;
-use hyper::body::{Bytes, Frame};
-use hyper::ext::ReasonPhrase;
-use hyper::header::{HeaderName, TRANSFER_ENCODING};
-use hyper_util::client::legacy::Client;
-use ipc_channel::IpcError;
-use ipc_channel::ipc::{self, IpcSender};
-use ipc_channel::router::ROUTER;
-use log::{debug, error, info, log_enabled, warn};
+use bytes::Bytes;
+use http::{HeaderMap, Method, StatusCode};
+use log::{debug, error, info, log_enabled};
 use malloc_size_of::{MallocSizeOf, MallocSizeOfOps};
 use net_traits::blob_url_store::UrlWithBlobClaim;
 use net_traits::fetch::headers::get_value_from_header_list;
-use net_traits::http_status::HttpStatus;
 use net_traits::policy_container::{EmbedderPolicyValue, RequestPolicyContainer};
 use net_traits::pub_domains::{is_same_site, reg_suffix};
 use net_traits::request::{
-    BodyChunkRequest, BodyChunkResponse, CacheMode, CredentialsMode, Destination, Initiator,
+    CacheMode, CredentialsMode, Destination, Initiator,
     Origin, RedirectMode, Referrer, Request, RequestBuilder, RequestClient, RequestMode,
     ResponseTainting, ServiceWorkersMode, TraversableForUserPrompts, get_cors_unsafe_header_names,
     is_cors_non_wildcard_request_header_name, is_cors_safelisted_method,
     is_cors_safelisted_request_header,
 };
 use net_traits::response::{CacheState, RedirectTaint, Response, ResponseBody, ResponseType};
-use net_traits::transport::Transport;
 use net_traits::{
     CookieSource, DOCUMENT_ACCEPT_HEADER_VALUE, DiscardFetch, NetworkError, RedirectEndValue,
     RedirectStartValue, ReferrerPolicy, ResourceAttribute, ResourceFetchTiming,
-    ResourceFetchTimingContainer, ResourceTimeValue, ResourceTimingType, ServoCipherSuite,
-    ServoNamedGroup, ServoProtocolVersion, TlsSecurityInfo, TlsSecurityState,
+    ResourceFetchTimingContainer, ResourceTimeValue, ResourceTimingType,
 };
 use parking_lot::{Mutex, RwLock};
 use profile_traits::mem::{Report, ReportKind};
@@ -67,32 +50,19 @@ use profile_traits::path;
 #[cfg(feature = "tracing")]
 use profile_traits::trace_span;
 use rustc_hash::FxHashMap;
-use servo_base::cross_process_instant::CrossProcessInstant;
-use servo_base::generic_channel::GenericSharedMemory;
 use servo_base::id::HistoryStateId;
-use servo_config::pref;
 use servo_url::{ImmutableOrigin, ServoUrl};
-use tokio::sync::mpsc::{
-    Receiver as TokioReceiver, Sender as TokioSender, UnboundedReceiver, UnboundedSender, channel,
-    unbounded_channel,
-};
-use tokio_stream::wrappers::ReceiverStream;
+use tokio::sync::mpsc::unbounded_channel;
 #[cfg(feature = "tracing")]
 use tracing::Instrument;
-use uuid::Uuid;
 
 use crate::async_runtime::spawn_task;
-use crate::connector::{
-    CertificateErrorOverrideManager, ServoClient, TlsHandshakeInfo, create_tls_config,
-};
+use crate::connector::CertificateErrorOverrideManager;
 use crate::cookie::ServoCookie;
 use crate::cookie_storage::CookieStorage;
 use crate::decoder::Decoder;
 #[cfg(feature = "devtools")]
-use crate::devtools::{
-    body_for_devtools, prepare_devtools_request, send_request_to_devtools,
-    send_response_values_to_devtools,
-};
+use crate::devtools::{prepare_devtools_request, send_request_to_devtools};
 use crate::devtools::{
     send_early_httprequest_to_devtools, send_response_to_devtools, send_security_info_to_devtools,
 };
@@ -103,12 +73,9 @@ use crate::fetch::headers::{SecFetchDest, SecFetchMode, SecFetchSite, SecFetchUs
 use crate::fetch::methods::{Data, DoneChannel, FetchContext, Target, fetch, main_fetch};
 use crate::hsts::HstsList;
 use crate::http_cache::{
-    CacheKey, CachedResourcesOrGuard, HttpCache, ValidationStatus, construct_response,
-    invalidate_cached_resources, refresh,
+    CacheKey, CachedResourcesOrGuard, HttpCache, invalidate_cached_resources, refresh,
 };
 use crate::resource_thread::{AuthCache, AuthCacheEntry};
-use crate::websocket_loader::start_websocket;
-use hyper_util::rt::TokioIo;
 
 #[cfg(feature = "devtools")]
 type DevtoolsResponse = Option<devtools_traits::ChromeToDevtoolsControlMsg>;
@@ -134,12 +101,6 @@ pub struct HttpState {
     pub auth_cache: RwLock<AuthCache>,
     pub cors_cache: RwLock<CorsCache>,
     pub history_states: RwLock<FxHashMap<HistoryStateId, Vec<u8>>>,
-    pub client: ServoClient,
-    /// Unix domain socket client for local IPC connections
-    pub unix_client:
-        Option<Client<crate::unix_connector::ServoUnixHttpConnector, crate::connector::BoxedBody>>,
-    /// Tor network client manager for anonymous browsing
-    pub tor_manager: Arc<crate::tor_connector::TorManager>,
     pub override_manager: CertificateErrorOverrideManager,
     pub embedder_proxy: GenericEmbedderProxy<NetToEmbedderMsg>,
 }
@@ -407,40 +368,6 @@ fn set_cookies_from_headers(
     }
 }
 
-fn build_tls_security_info(handshake: &TlsHandshakeInfo, hsts_enabled: bool) -> TlsSecurityInfo {
-    // Simplified security state determination:
-    // Servo uses rustls, which only supports TLS 1.2+ and secure cipher suites (GCM, ChaCha20-Poly1305).
-    // rustls does NOT support TLS 1.0, TLS 1.1, SSL, or weak ciphers (RC4, 3DES, CBC, etc).
-    // Therefore, any successful TLS connection is secure by design.
-    //
-    // We only check for missing handshake information as a defensive measure.
-
-    let state = if handshake.protocol_version.is_none() || handshake.cipher_suite.is_none() {
-        // Missing handshake information indicates an incomplete or failed connection
-        TlsSecurityState::Insecure
-    } else {
-        // rustls guarantees TLS 1.2+ with secure ciphers
-        TlsSecurityState::Secure
-    };
-
-    TlsSecurityInfo {
-        state,
-        weakness_reasons: Vec::new(), // rustls never negotiates weak crypto
-        protocol_version: handshake.protocol_version.map(ServoProtocolVersion),
-        cipher_suite: handshake.cipher_suite.map(ServoCipherSuite),
-        kea_group_name: handshake.kea_group_name.map(ServoNamedGroup),
-        signature_scheme_name: handshake.signature_scheme_name.clone(),
-        alpn_protocol: handshake.alpn_protocol.clone(),
-        certificate_chain_der: handshake.certificate_chain_der.clone(),
-        certificate_transparency: None,
-        hsts: hsts_enabled,
-        hpkp: false,
-        used_ech: handshake.used_ech,
-        used_delegated_credentials: false,
-        used_ocsp: false,
-        used_private_dns: false,
-    }
-}
 
 fn auth_from_cache(
     auth_cache: &RwLock<AuthCache>,
@@ -459,438 +386,6 @@ fn auth_from_cache(
     }
 }
 
-/// Messages from the IPC route to the fetch worker,
-/// used to fill the body with bytes coming-in over IPC.
-enum BodyChunk {
-    /// A chunk of bytes.
-    Chunk(GenericSharedMemory),
-    /// Body is done.
-    Done,
-}
-
-/// The stream side of the body passed to hyper.
-enum BodyStream {
-    /// A receiver that can be used in Body::wrap_stream,
-    /// for streaming the request over the network.
-    Chunked(TokioReceiver<Result<Frame<Bytes>, hyper::Error>>),
-    /// A body whose bytes are buffered
-    /// and sent in one chunk over the network.
-    Buffered(UnboundedReceiver<BodyChunk>),
-}
-
-/// The sink side of the body passed to hyper,
-/// used to enqueue chunks.
-enum BodySink {
-    /// A Tokio sender used to feed chunks to the network stream.
-    Chunked(TokioSender<Result<Frame<Bytes>, hyper::Error>>),
-    /// A Crossbeam sender used to send chunks to the fetch worker,
-    /// where they will be buffered
-    /// in order to ensure they are not streamed them over the network.
-    Buffered(UnboundedSender<BodyChunk>),
-}
-
-impl BodySink {
-    fn transmit_bytes(&self, bytes: GenericSharedMemory) {
-        match self {
-            BodySink::Chunked(sender) => {
-                let sender = sender.clone();
-                spawn_task(async move {
-                    let _ = sender
-                        .send(Ok(Frame::data(Bytes::copy_from_slice(&bytes))))
-                        .await;
-                });
-            },
-            BodySink::Buffered(sender) => {
-                let _ = sender.send(BodyChunk::Chunk(bytes));
-            },
-        }
-    }
-
-    fn close(self) {
-        match self {
-            BodySink::Chunked(_) => {},
-            BodySink::Buffered(sender) => {
-                let _ = sender.send(BodyChunk::Done);
-            },
-        }
-    }
-}
-
-fn request_body_stream_closed_error(action: &str) -> NetworkError {
-    NetworkError::Crash(format!(
-        "Request body stream has already been closed while trying to {action}."
-    ))
-}
-
-fn log_request_body_stream_closed(action: &str, error: Option<&IpcError>) {
-    match error {
-        Some(error) => {
-            error!("Request body stream has already been closed while trying to {action}: {error}")
-        },
-        None => error!("Request body stream has already been closed while trying to {action}."),
-    }
-}
-
-fn log_fetch_terminated_send_failure(terminated_with_error: bool, context: &str) {
-    warn!(
-        "Failed to notify request-body stream termination state ({terminated_with_error}) while {context} because the receiver was already dropped."
-    );
-}
-
-const FRAGMENT: &AsciiSet = &CONTROLS.add(b'|').add(b'{').add(b'}');
-
-#[servo_tracing::instrument(skip_all, fields(url=url.as_str()))]
-/// This sets up the callback infrastructure to send body frames to `body_sender` and fires the client request.
-async fn obtain_response(
-    fetch_params: &mut FetchParams,
-    client: &ServoClient,
-    url: &ServoUrl,
-    body_sender: Option<StdArc<Mutex<Option<IpcSender<BodyChunkRequest>>>>>,
-    request_id: Option<&Uuid>,
-    context: &FetchContext,
-    fetch_terminated: UnboundedSender<bool>,
-) -> Result<(HyperResponse<Decoder>, DevtoolsResponse), NetworkError> {
-    #[cfg(feature = "devtools")]
-    let (destination, pipeline_id, browsing_context_id) = {
-        let request = &fetch_params.request;
-
-        (
-            request.destination,
-            request.pipeline_id,
-            request.target_webview_id.map(Into::into),
-        )
-    };
-
-    let method = &fetch_params.request.method;
-    let source_is_null = fetch_params
-        .request
-        .body
-        .as_ref()
-        .is_some_and(|body| body.source_is_null());
-    let headers = &mut fetch_params.request.headers;
-
-    #[cfg(feature = "devtools")]
-    let devtools_bytes = StdArc::new(Mutex::new(vec![]));
-
-    // https://url.spec.whatwg.org/#percent-encoded-bytes
-    let encoded_url = utf8_percent_encode(url.as_str(), FRAGMENT).to_string();
-
-    let request = if let Some(chunk_requester) = body_sender {
-        let (sink, stream) = if source_is_null {
-            // Step 4.2 of https://fetch.spec.whatwg.org/#concept-http-network-fetch
-            // TODO: this should not be set for HTTP/2(currently not supported?).
-            headers.insert(TRANSFER_ENCODING, HeaderValue::from_static("chunked"));
-
-            let (sender, receiver) = channel(1);
-            (BodySink::Chunked(sender), BodyStream::Chunked(receiver))
-        } else {
-            // Note: Hyper seems to already buffer bytes when the request appears not stream-able,
-            // see https://github.com/hyperium/hyper/issues/2232#issuecomment-644322104
-            //
-            // However since this doesn't appear documented, and we're using an ancient version,
-            // for now we buffer manually to ensure we don't stream requests
-            // to servers that might not know how to handle them.
-            let (sender, receiver) = unbounded_channel();
-            (BodySink::Buffered(sender), BodyStream::Buffered(receiver))
-        };
-
-        #[cfg(feature = "devtools")]
-        obtain_response_setup_router_callback(
-            Some(devtools_bytes.clone()),
-            chunk_requester,
-            sink,
-            fetch_terminated,
-        )?;
-
-        #[cfg(not(feature = "devtools"))]
-        obtain_response_setup_router_callback(None, chunk_requester, sink, fetch_terminated)?;
-
-        let body = match stream {
-            BodyStream::Chunked(receiver) => {
-                let stream = ReceiverStream::new(receiver);
-                BoxBody::new(http_body_util::StreamBody::new(stream))
-            },
-            BodyStream::Buffered(mut receiver) => {
-                // Accumulate bytes received over IPC into a vector.
-                let mut body = vec![];
-                loop {
-                    match receiver.recv().await {
-                        Some(BodyChunk::Chunk(bytes)) => {
-                            body.extend_from_slice(&bytes);
-                        },
-                        Some(BodyChunk::Done) => break,
-                        None => warn!("Failed to read all chunks from request body."),
-                    }
-                }
-                Full::new(body.into()).map_err(|_| unreachable!()).boxed()
-            },
-        };
-        HyperRequest::builder()
-            .method(method)
-            .uri(encoded_url)
-            .body(body)
-    } else {
-        HyperRequest::builder()
-            .method(method)
-            .uri(encoded_url)
-            .body(
-                http_body_util::Empty::new()
-                    .map_err(|_| unreachable!())
-                    .boxed(),
-            )
-    };
-
-    // TODO(#21261) connect_start: set if a persistent connection is *not* used and the last non-redirected
-    // fetch passes the timing allow check
-    let connect_start = CrossProcessInstant::now();
-    fetch_params.timing_info.set_attributes(&[
-        ResourceAttribute::DomainLookupStart,
-        ResourceAttribute::ConnectStart(connect_start),
-    ]);
-
-    // TODO: We currently don't know when the handhhake before the connection is done
-    // so our best bet would be to set `secure_connection_start` here when we are currently
-    // fetching on a HTTPS url.
-    if url.scheme() == "https" {
-        fetch_params
-            .timing_info
-            .set_attribute(ResourceAttribute::SecureConnectionStart);
-    }
-
-    let mut request = match request {
-        Ok(request) => request,
-        Err(error) => return Err(NetworkError::HttpError(error.to_string())),
-    };
-    *request.headers_mut() = headers.clone();
-
-    let connect_end = CrossProcessInstant::now();
-    fetch_params
-        .timing_info
-        .set_attribute(ResourceAttribute::ConnectEnd(connect_end));
-
-    let host = request.uri().host().unwrap_or("").to_owned();
-    let override_manager = context.state.override_manager.clone();
-    #[cfg(feature = "devtools")]
-    let (request_id, pipeline_id, closure_url, method, send_start, headers) = (
-        request_id.map(|value| value.to_owned()),
-        pipeline_id,
-        url.clone(),
-        method.clone(),
-        CrossProcessInstant::now(),
-        headers.clone(),
-    );
-    let is_secure_scheme = url.is_secure_scheme();
-
-    // Generally, we use a persistent connection, so we will also set other PerformanceResourceTiming
-    //   attributes to this as well (domain_lookup_start, domain_lookup_end, connect_start, connect_end,
-    //   secure_connection_start)
-    fetch_params
-        .timing_info
-        .set_attribute(ResourceAttribute::RequestStart);
-
-    let client_future = client
-        .request(request)
-        .and_then(move |res| {
-            // TODO(#21271) response_start: immediately after receiving first byte of response
-            #[cfg(feature = "devtools")]
-            let msg = if let Some(request_id) = request_id {
-                let send_end = CrossProcessInstant::now();
-                if let Some(pipeline_id) = pipeline_id {
-                    if let Some(browsing_context_id) = browsing_context_id {
-                        // XHR uses the default destination;
-                        // other kinds of fetches (which haven't been implemented yet) do not.
-                        // Once we support other kinds of fetches we'll need to be more fine grained here
-                        // since things like image fetches are classified differently by devtools
-                        let is_xhr = destination == Destination::None;
-
-                        Some(prepare_devtools_request(
-                            request_id,
-                            closure_url,
-                            method.clone(),
-                            headers,
-                            Some(devtools_bytes.lock().clone()),
-                            pipeline_id,
-                            (connect_end - connect_start).unsigned_abs(),
-                            (send_end - send_start).unsigned_abs(),
-                            destination,
-                            is_xhr,
-                            browsing_context_id,
-                        ))
-                    } else {
-                        debug!("Not notifying devtools (no browsing_context_id)");
-                        None
-                    }
-                    // TODO: ^This is not right, connect_start is taken before contructing the
-                    // request and connect_end at the end of it. send_start is takend before the
-                    // connection too. I'm not sure it's currently possible to get the time at the
-                    // point between the connection and the start of a request.
-                } else {
-                    debug!("Not notifying devtools (no pipeline_id)");
-                    None
-                }
-            } else {
-                debug!("Not notifying devtools (no request_id)");
-                None
-            };
-
-            future::ready(Ok((
-                Decoder::detect(res.map(|r| r.boxed()), is_secure_scheme),
-                #[cfg(feature = "devtools")]
-                msg,
-                #[cfg(not(feature = "devtools"))]
-                None,
-            )))
-        })
-        .map_err(move |error| {
-            warn!("network error: {error:?}");
-            NetworkError::from_hyper_error(
-                &error,
-                override_manager.remove_certificate_failing_verification(host.as_str()),
-            )
-        });
-
-    #[cfg(feature = "tracing")]
-    {
-        client_future.instrument(trace_span!("HyperRequest")).await
-    }
-
-    #[cfg(not(feature = "tracing"))]
-    {
-        client_future.await
-    }
-}
-
-/// Setup the callback mechanism to forward chunks from the request received to the `chunk_requester`.
-fn obtain_response_setup_router_callback(
-    devtools_bytes: Option<StdArc<Mutex<Vec<u8>>>>,
-    chunk_requester: StdArc<Mutex<Option<IpcSender<BodyChunkRequest>>>>,
-    sink: BodySink,
-    fetch_terminated: UnboundedSender<bool>,
-) -> Result<(), NetworkError> {
-    let (body_chan, body_port) = ipc::channel().unwrap();
-
-    {
-        let mut lock = chunk_requester.lock();
-        if let Some(chunk_requester) = lock.as_mut() {
-            if let Err(error) = chunk_requester.send(BodyChunkRequest::Connect(body_chan)) {
-                log_request_body_stream_closed("connect to the request body stream", Some(&error));
-                return Err(request_body_stream_closed_error(
-                    "connect to the request body stream",
-                ));
-            }
-
-            // https://fetch.spec.whatwg.org/#concept-request-transmit-body
-            // Request the first chunk, corresponding to Step 3 and 4.
-            if let Err(error) = chunk_requester.send(BodyChunkRequest::Chunk) {
-                log_request_body_stream_closed(
-                    "request the first request body chunk",
-                    Some(&error),
-                );
-                return Err(request_body_stream_closed_error(
-                    "request the first request body chunk",
-                ));
-            }
-        } else {
-            log_request_body_stream_closed("connect to the request body stream", None);
-            return Err(request_body_stream_closed_error(
-                "connect to the request body stream",
-            ));
-        }
-    }
-
-    let mut sink = Some(sink);
-
-    ROUTER.add_typed_route(
-        body_port,
-        Box::new(move |message| {
-            info!("Received message");
-            let bytes = match message.unwrap() {
-                BodyChunkResponse::Chunk(bytes) => bytes,
-                BodyChunkResponse::Done => {
-                    // Step 2.2.2. If fetchParams’s process request end-of-body is non-null,
-                    // then run fetchParams’s process request end-of-body.
-                    if fetch_terminated.send(false).is_err() {
-                        log_fetch_terminated_send_failure(
-                            false,
-                            "handling request body completion",
-                        );
-                    }
-                    if let Some(sink) = sink.take() {
-                        sink.close();
-                    }
-
-                    return;
-                },
-                BodyChunkResponse::Error => {
-                    // Step 4 and/or 5.
-                    // TODO: differentiate between the two steps,
-                    // where step 5 requires setting an `aborted` flag on the fetch.
-                    if fetch_terminated.send(true).is_err() {
-                        log_fetch_terminated_send_failure(
-                            true,
-                            "handling request body stream error",
-                        );
-                    }
-                    if let Some(sink) = sink.take() {
-                        sink.close();
-                    }
-
-                    return;
-                },
-            };
-
-            #[cfg(feature = "devtools")]
-            if let Some(devtools_bytes) = &devtools_bytes {
-                devtools_bytes.lock().extend_from_slice(&bytes);
-            }
-
-            // Step 5.1.2.2, transmit chunk over the network,
-            // currently implemented by sending the bytes to the fetch worker.
-            {
-                let Some(sink) = sink.as_ref() else {
-                    return;
-                };
-                sink.transmit_bytes(bytes);
-            }
-
-            // Step 5.1.2.3
-            // Request the next chunk.
-            let mut chunk_requester = chunk_requester.lock();
-            if let Some(chunk_requester) = chunk_requester.as_mut() {
-                if let Err(error) = chunk_requester.send(BodyChunkRequest::Chunk) {
-                    log_request_body_stream_closed(
-                        "request the next request body chunk",
-                        Some(&error),
-                    );
-                    if fetch_terminated.send(true).is_err() {
-                        log_fetch_terminated_send_failure(
-                            true,
-                            "handling failure to request the next request body chunk",
-                        );
-                    }
-                    if let Some(sink) = sink.take() {
-                        sink.close();
-                    }
-                }
-            } else {
-                log_request_body_stream_closed("request the next request body chunk", None);
-                if fetch_terminated.send(true).is_err() {
-                    log_fetch_terminated_send_failure(
-                        true,
-                        "handling a closed request body stream while requesting the next chunk",
-                    );
-                }
-                if let Some(sink) = sink.take() {
-                    sink.close();
-                }
-            }
-        }),
-    );
-
-    Ok(())
-}
-
-/// [HTTP fetch](https://fetch.spec.whatwg.org/#concept-http-fetch)
 #[async_recursion]
 pub(crate) async fn http_fetch(
     fetch_params: &mut FetchParams,
@@ -1889,7 +1384,7 @@ async fn block_for_cache_ready<'a>(
     context: &'a FetchContext,
     http_request: &mut Request,
     done_chan: &mut DoneChannel,
-    revalidating_flag: &mut bool,
+    _revalidating_flag: &mut bool,
     response: &mut Option<Response>,
 ) -> CachedResourcesOrGuard<'a> {
     let entry_key = CacheKey::new(http_request);
@@ -2135,19 +1630,7 @@ async fn decode_hook_response(response: &mut Response, is_secure_scheme: bool) -
         ResponseBody::Done(bytes) => bytes.clone(),
         _ => return Vec::new(),
     };
-    let mut builder =
-        HyperResponse::builder().status(response.status.try_code().unwrap_or(StatusCode::OK));
-    if let Some(headers) = builder.headers_mut() {
-        *headers = response.headers.clone();
-    }
-    let Ok(hyper_response) = builder.body(
-        Full::new(Bytes::from(bytes))
-            .map_err(|never| match never {})
-            .boxed(),
-    ) else {
-        return Vec::new();
-    };
-    let mut decoded = Decoder::detect(hyper_response, is_secure_scheme).into_body();
+    let mut decoded = Decoder::detect(&response.headers, bytes, is_secure_scheme);
     let mut chunks = Vec::new();
     let mut out = Vec::new();
     while let Some(chunk) = futures::StreamExt::next(&mut decoded).await {
@@ -2266,25 +1749,11 @@ async fn http_network_fetch(
     // given request.
 
     let url = request.current_url();
-    let request_id = request.id.0;
     if log_enabled!(log::Level::Info) {
         info!("{:?} request for {}", request.method, url);
         for header in request.headers.iter() {
             debug!(" - {:?}", header);
         }
-    }
-
-    // The receiver will receive true if there has been an error streaming the request body.
-    let (fetch_terminated_sender, mut fetch_terminated_receiver) = unbounded_channel();
-
-    let body = request.body.as_ref().map(|body| body.clone_stream());
-
-    if body.is_none() {
-        // There cannot be an error streaming a non-existent body.
-        // However in such a case the channel will remain unused
-        // and drop inside `obtain_response`.
-        // Send the confirmation now, ensuring the receiver will not dis-connect first.
-        let _ = fetch_terminated_sender.send(false);
     }
 
     // Step 6. Let newConnection be "yes" if forceNewConnection is true; otherwise "no".
@@ -2869,145 +2338,3 @@ fn set_requests_referrer_policy_on_redirect(request: &mut Request, response: &Re
     }
 }
 
-/// Send one HTTP request over an already-open Tor stream.
-async fn send_request_over_tor(
-    stream: crate::tor_connector::TorConn,
-    url: &ServoUrl,
-    host: &str,
-    method: Method,
-    headers: HeaderMap,
-    body: Option<StdArc<Mutex<Option<ipc_channel::ipc::IpcSender<BodyChunkRequest>>>>>,
-    context: &FetchContext,
-    fetch_terminated_sender: UnboundedSender<bool>,
-) -> Result<(HyperResponse<Decoder>, DevtoolsResponse), NetworkError> {
-    let request_body = tor_request_body(body, fetch_terminated_sender).await;
-
-    let mut path = url.path().to_string();
-    if path.is_empty() {
-        path.push('/');
-    }
-    if let Some(query) = url.query() {
-        path.push('?');
-        path.push_str(query);
-    }
-
-    let mut builder = HyperRequest::builder().method(&method).uri(path);
-    for (name, value) in headers.iter() {
-        builder = builder.header(name, value);
-    }
-    if !headers.contains_key(header::HOST) {
-        let port = url.port();
-        let host_header = match port {
-            Some(port) => format!("{host}:{port}"),
-            None => host.to_string(),
-        };
-        builder = builder.header(header::HOST, host_header);
-    }
-    let hyper_request = builder.body(request_body).map_err(|error| {
-        NetworkError::HttpError(format!("Failed to build Tor request: {error}"))
-    })?;
-
-    let response = if url.scheme() == "https" {
-        let mut tls_config = create_tls_config(
-            context.ca_certificates.clone(),
-            context.ignore_certificate_errors,
-            context.state.override_manager.clone(),
-        );
-        tls_config.alpn_protocols = vec![b"http/1.1".to_vec()];
-        let connector = tokio_rustls::TlsConnector::from(StdArc::new(tls_config));
-        let server_name =
-            rustls_pki_types::ServerName::try_from(host.to_string()).map_err(|_| {
-                NetworkError::HttpError(format!("Invalid TLS server name for Tor host {host}"))
-            })?;
-        let tls_stream = connector
-            .connect(server_name, stream)
-            .await
-            .map_err(|error| NetworkError::HttpError(format!("TLS over Tor failed: {error}")))?;
-        send_http1(TokioIo::new(tls_stream), hyper_request).await?
-    } else {
-        send_http1(TokioIo::new(stream), hyper_request).await?
-    };
-
-    let (parts, body) = response.into_parts();
-    let boxed_body = body.map_err(Into::into).boxed();
-    let response = HyperResponse::from_parts(parts, boxed_body);
-    Ok((Decoder::detect(response, url.scheme() == "https"), None))
-}
-
-async fn send_http1<S>(
-    io: TokioIo<S>,
-    request: HyperRequest<crate::connector::BoxedBody>,
-) -> Result<HyperResponse<hyper::body::Incoming>, NetworkError>
-where
-    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
-{
-    let (mut sender, connection) = hyper::client::conn::http1::handshake(io)
-        .await
-        .map_err(|error| NetworkError::HttpError(format!("Tor HTTP handshake failed: {error}")))?;
-    tokio::spawn(async move {
-        if let Err(error) = connection.await {
-            warn!("Tor HTTP connection closed: {error}");
-        }
-    });
-    sender
-        .send_request(request)
-        .await
-        .map_err(|error| NetworkError::HttpError(format!("Tor HTTP request failed: {error}")))
-}
-
-async fn tor_request_body(
-    body: Option<StdArc<Mutex<Option<ipc_channel::ipc::IpcSender<BodyChunkRequest>>>>>,
-    fetch_terminated_sender: UnboundedSender<bool>,
-) -> crate::connector::BoxedBody {
-    let Some(chunk_requester) = body else {
-        return http_body_util::Empty::new()
-            .map_err(|_| unreachable!())
-            .boxed();
-    };
-
-    let (body_chan, body_port) = ipc::channel().unwrap();
-    {
-        let requester = chunk_requester.lock();
-        if let Some(requester) = requester.as_ref() {
-            let _ = requester.send(BodyChunkRequest::Connect(body_chan));
-            let _ = requester.send(BodyChunkRequest::Chunk);
-        }
-    }
-
-    let (chunk_sender, mut chunk_receiver) = unbounded_channel();
-    let chunk_requester_for_route = chunk_requester.clone();
-    ROUTER.add_typed_route(
-        body_port,
-        Box::new(move |message| {
-            let wants_next = matches!(message, Ok(BodyChunkResponse::Chunk(_)));
-            let _ = chunk_sender.send(message);
-            if wants_next {
-                let requester = chunk_requester_for_route.lock();
-                if let Some(requester) = requester.as_ref() {
-                    let _ = requester.send(BodyChunkRequest::Chunk);
-                }
-            }
-        }),
-    );
-
-    let mut body_bytes = vec![];
-    while let Some(message) = chunk_receiver.recv().await {
-        match message {
-            Ok(BodyChunkResponse::Chunk(bytes)) => {
-                body_bytes.extend_from_slice(bytes.as_ref());
-            },
-            Ok(BodyChunkResponse::Done) | Err(_) => {
-                let _ = fetch_terminated_sender.send(false);
-                break;
-            },
-            Ok(BodyChunkResponse::Error) => {
-                let _ = fetch_terminated_sender.send(true);
-                break;
-            },
-        }
-    }
-
-    Full::new(body_bytes.into())
-        .map_err(|_| unreachable!())
-        .boxed()
-}

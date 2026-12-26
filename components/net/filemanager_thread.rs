@@ -2,10 +2,9 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-use std::fs::File;
-use std::io::{BufRead, BufReader, Seek, SeekFrom};
+use std::io::BufRead;
 use std::ops::Index;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{self, AtomicBool, AtomicUsize, Ordering};
 
@@ -29,11 +28,9 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use servo_arc::Arc as ServoArc;
 use servo_base::generic_channel::GenericSender;
 use servo_url::ImmutableOrigin;
-use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::sync::mpsc::UnboundedSender as TokioSender;
 use tokio::task::yield_now;
 use uuid::Uuid;
-use walkdir::WalkDir;
 
 use crate::async_runtime::spawn_task;
 use crate::embedder::NetToEmbedderMsg;
@@ -62,17 +59,9 @@ struct FileStoreEntry {
     outstanding_tokens: FxHashSet<Uuid>,
 }
 
-#[derive(Clone)]
-struct FileMetaData {
-    path: PathBuf,
-    size: u64,
-}
-
 /// File backend implementation
 #[derive(Clone)]
 enum FileImpl {
-    /// Metadata of on-disk file
-    MetaDataOnly(FileMetaData),
     /// In-memory Blob buffer object
     Memory(BlobBuf),
     /// A reference to parent entry in `FileManagerStore`,
@@ -206,6 +195,8 @@ impl FileManager {
         }
     }
 
+    /// Stream an already opened reader. Servoshell's resource protocol uses this
+    /// for packaged chrome files. Page loads do not call it.
     pub fn fetch_file_in_chunks(
         &self,
         done_sender: &mut TokioSender<Data>,
@@ -321,62 +312,6 @@ impl FileManager {
 
                 let _ = done_sender.send(Data::Payload(Bytes::copy_from_slice(&bytes)));
                 let _ = done_sender.send(Data::Done);
-
-                Ok(())
-            },
-            FileImpl::MetaDataOnly(metadata) => {
-                /* XXX: Snapshot state check (optional) https://w3c.github.io/FileAPI/#snapshot-state.
-                        Concretely, here we create another file, and this file might not
-                        has the same underlying file state (meta-info plus content) as the time
-                        create_entry is called.
-                */
-
-                let file = File::open(&metadata.path)
-                    .map_err(|e| BlobURLStoreError::External(e.to_string()))?;
-                let mut is_range_requested = false;
-                let bounds = match bounds {
-                    BlobBounds::Unresolved(range) => {
-                        if range.is_some() {
-                            is_range_requested = true;
-                        }
-                        get_range_request_bounds(range, metadata.size)
-                    },
-                    BlobBounds::Resolved(bounds) => bounds,
-                };
-                let range = bounds
-                    .get_final(Some(metadata.size))
-                    .map_err(|_| BlobURLStoreError::InvalidRange)?;
-
-                let mut reader = BufReader::with_capacity(FILE_CHUNK_SIZE, file);
-                if reader.seek(SeekFrom::Start(range.start as u64)).is_err() {
-                    return Err(BlobURLStoreError::External(
-                        "Unexpected method for blob".into(),
-                    ));
-                }
-
-                let content_range = if is_range_requested {
-                    let abs_range = range.to_abs_blob_range(metadata.size as usize);
-                    ContentRange::bytes(abs_range.start as u64..abs_range.end as u64, metadata.size)
-                        .ok()
-                } else {
-                    None
-                };
-                set_blob_response_headers(
-                    &mut response.headers,
-                    metadata.size,
-                    mime_guess::from_path(metadata.path)
-                        .first()
-                        .unwrap_or(mime::TEXT_PLAIN),
-                    content_range,
-                );
-
-                self.fetch_file_in_chunks(
-                    &mut done_sender.clone(),
-                    reader,
-                    response.body.clone(),
-                    cancellation_listener,
-                    range,
-                );
 
                 Ok(())
             },
@@ -613,12 +548,7 @@ impl FileManagerStore {
         files: &mut Vec<SelectedFile>,
     ) -> Result<(), FileManagerThreadError> {
         // Directory walks are file reads. The embedder has no directory list yet,
-        // so a selected directory fails closed instead of walking the disk.
-        if path.is_dir() {
-            return Err(FileManagerThreadError::FileSystemError(
-                "directory reads go through the embedder".into(),
-            ));
-        }
+        // so a selected path is read through the embedder and a directory fails closed.
         files.push(self.create_entry(path, origin, None)?);
         Ok(())
     }
@@ -707,42 +637,6 @@ impl FileManagerStore {
                 let _ = sender.send(Ok(ReadFileProgress::EOF));
 
                 Ok(())
-            },
-            FileImpl::MetaDataOnly(metadata) => {
-                /* XXX: Snapshot state check (optional) https://w3c.github.io/FileAPI/#snapshot-state.
-                        Concretely, here we create another file, and this file might not
-                        has the same underlying file state (meta-info plus content) as the time
-                        create_entry is called.
-                */
-
-                let opt_filename = metadata
-                    .path
-                    .file_name()
-                    .and_then(|osstr| osstr.to_str())
-                    .map(|s| s.to_string());
-
-                let mime = mime_guess::from_path(&metadata.path).first();
-                let range = rel_pos.to_abs_range(metadata.size as usize);
-
-                let mut file = tokio::fs::File::open(&metadata.path)
-                    .await
-                    .map_err(|e| BlobURLStoreError::External(e.to_string()))?;
-                let seeked_start = file
-                    .seek(SeekFrom::Start(range.start as u64))
-                    .await
-                    .map_err(|e| BlobURLStoreError::External(e.to_string()))?;
-
-                if seeked_start == (range.start as u64) {
-                    let type_string = match mime {
-                        Some(x) => format!("{}", x),
-                        None => String::new(),
-                    };
-
-                    read_file_in_chunks(sender, file, range.len(), opt_filename, type_string).await;
-                    Ok(())
-                } else {
-                    Err(BlobURLStoreError::InvalidEntry)
-                }
             },
             FileImpl::Sliced(parent_id, inner_rel_pos) => {
                 // Next time we don't need to check validity since
@@ -892,52 +786,6 @@ impl FileManagerStore {
     }
 }
 
-async fn read_file_in_chunks(
-    sender: &GenericCallback<FileManagerResult<ReadFileProgress>>,
-    mut file: tokio::fs::File,
-    size: usize,
-    opt_filename: Option<String>,
-    type_string: String,
-) {
-    // First chunk
-    let mut buf = vec![0; FILE_CHUNK_SIZE];
-    match file.read(&mut buf).await {
-        Ok(n) => {
-            buf.truncate(n);
-            let blob_buf = BlobBuf {
-                filename: opt_filename,
-                type_string,
-                size: size as u64,
-                bytes: buf,
-            };
-            let _ = sender.send(Ok(ReadFileProgress::Meta(blob_buf)));
-        },
-        Err(e) => {
-            let _ = sender.send(Err(FileManagerThreadError::FileSystemError(e.to_string())));
-            return;
-        },
-    }
-
-    // Send the remaining chunks
-    loop {
-        let mut buf = vec![0; FILE_CHUNK_SIZE];
-        match file.read(&mut buf).await {
-            Ok(0) => {
-                let _ = sender.send(Ok(ReadFileProgress::EOF));
-                return;
-            },
-            Ok(n) => {
-                buf.truncate(n);
-                let _ = sender.send(Ok(ReadFileProgress::Partial(buf)));
-            },
-            Err(e) => {
-                let _ = sender.send(Err(FileManagerThreadError::FileSystemError(e.to_string())));
-                return;
-            },
-        }
-    }
-}
-
 fn set_blob_response_headers(
     headers: &mut HeaderMap,
     content_length: u64,
@@ -949,26 +797,4 @@ fn set_blob_response_headers(
         headers.typed_insert(content_range);
     }
     headers.typed_insert(ContentType::from(mime));
-}
-
-/// Returns `(absolute path, path relative to root)` for each regular file under `root`.
-fn walk_directory(root: &Path) -> Vec<(PathBuf, PathBuf)> {
-    let mut files = Vec::new();
-    for entry in WalkDir::new(root) {
-        let entry = match entry {
-            Ok(entry) => entry,
-            Err(error) => {
-                warn!("Skipping an unreadable entry while walking a directory: {error}");
-                continue;
-            },
-        };
-        if entry.file_type().is_file() {
-            let relative_path = entry
-                .path()
-                .strip_prefix(root)
-                .expect("walked entries are under root");
-            files.push((entry.path().to_path_buf(), relative_path.to_path_buf()));
-        }
-    }
-    files
 }

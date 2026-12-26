@@ -48,10 +48,7 @@ use servo_url::{ImmutableOrigin, ServoUrl};
 use tokio::sync::Mutex as TokioMutex;
 
 use crate::async_runtime::{init_async_runtime, spawn_task};
-use crate::connector::{
-    CACertificates, CertificateErrorOverrideManager, create_http_client, create_tls_config,
-    create_unix_http_client,
-};
+use crate::connector::{CACertificates, CertificateErrorOverrideManager};
 use crate::cookie::ServoCookie;
 use crate::cookie_storage::CookieStorage;
 use crate::embedder::NetToEmbedderMsg;
@@ -68,7 +65,6 @@ use crate::http_cache::{HttpCache, HttpCacheAssignment};
 use crate::http_loader::{HttpState, http_redirect_fetch};
 use crate::protocols::ProtocolRegistry;
 use crate::request_interceptor::RequestInterceptor;
-use crate::tor_connector::TorManager;
 use crate::websocket_loader::create_handshake_request;
 
 /// Load a file with CA certificate and produce a RootCertStore with the results.
@@ -212,12 +208,7 @@ fn create_http_states(
         .and_then(|config_dir| servo_base::read_json_from_file(config_dir, "cookie_jar.json").ok())
         .unwrap_or_else(|| CookieStorage::new(150));
 
-    // Always create Unix client for extended URL spec support
-    let unix_client = Some(create_unix_http_client());
-
-    // Create shared Tor manager for anonymous browsing
-    let tor_manager = Arc::new(TorManager::new());
-
+    let _ = (ca_certificates, ignore_certificate_errors);
     let override_manager = CertificateErrorOverrideManager::new();
     let http_state = HttpState {
         hsts_list: RwLock::new(hsts_list),
@@ -226,13 +217,6 @@ fn create_http_states(
         cors_cache: RwLock::new(CorsCache::default()),
         history_states: RwLock::new(FxHashMap::default()),
         http_cache: HttpCache::new(HttpCacheAssignment::Public),
-        client: create_http_client(create_tls_config(
-            ca_certificates.clone(),
-            ignore_certificate_errors,
-            override_manager.clone(),
-        )),
-        unix_client: unix_client.clone(),
-        tor_manager: tor_manager.clone(),
         override_manager,
         embedder_proxy: embedder_proxy.clone(),
     };
@@ -245,13 +229,6 @@ fn create_http_states(
         cors_cache: RwLock::new(CorsCache::default()),
         history_states: RwLock::new(FxHashMap::default()),
         http_cache: HttpCache::new(HttpCacheAssignment::Private),
-        client: create_http_client(create_tls_config(
-            ca_certificates,
-            ignore_certificate_errors,
-            override_manager.clone(),
-        )),
-        unix_client,
-        tor_manager,
         override_manager,
         embedder_proxy,
     };

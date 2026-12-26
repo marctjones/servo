@@ -18,7 +18,7 @@ If the response is gzip, deflate or brotli then the bytes are decompressed.
 
 use std::error::Error;
 use std::fmt;
-use std::io::{self};
+use std::io::{self, Cursor};
 use std::pin::Pin;
 
 use async_compression::tokio::bufread::{BrotliDecoder, GzipDecoder, ZlibDecoder, ZstdDecoder};
@@ -27,15 +27,11 @@ use futures::stream::Peekable;
 use futures::task::{Context, Poll};
 use futures::{Future, Stream};
 use futures_util::StreamExt;
-use headers::{ContentLength, HeaderMapExt};
-use http_body_util::BodyExt;
-use hyper::Response;
-use hyper::body::Body;
-use hyper::header::{CONTENT_ENCODING, HeaderValue, TRANSFER_ENCODING};
+use http::HeaderMap;
+use http::header::{CONTENT_ENCODING, HeaderValue, TRANSFER_ENCODING};
+use tokio::io::BufReader;
 use tokio_util::codec::{BytesCodec, FramedRead};
 use tokio_util::io::StreamReader;
-
-use crate::connector::BoxedBody;
 
 pub const DECODER_BUFFER_SIZE: usize = 8192;
 
@@ -91,17 +87,19 @@ enum DecoderType {
     Zstd,
 }
 
+type EncodedBody = StreamReader<Peekable<BodyStream>, Bytes>;
+
 enum Inner {
     /// A `PlainText` decoder just returns the response content as is.
     PlainText(BodyStream),
     /// A `Gzip` decoder will uncompress the gzipped response content before returning it.
-    Gzip(FramedRead<GzipDecoder<StreamReader<Peekable<BodyStream>, Bytes>>, BytesCodec>),
+    Gzip(FramedRead<GzipDecoder<BufReader<EncodedBody>>, BytesCodec>),
     /// A `Delfate` decoder will uncompress the inflated response content before returning it.
-    Deflate(FramedRead<ZlibDecoder<StreamReader<Peekable<BodyStream>, Bytes>>, BytesCodec>),
+    Deflate(FramedRead<ZlibDecoder<BufReader<EncodedBody>>, BytesCodec>),
     /// A `Brotli` decoder will uncompress the brotli-encoded response content before returning it.
-    Brotli(FramedRead<BrotliDecoder<StreamReader<Peekable<BodyStream>, Bytes>>, BytesCodec>),
+    Brotli(FramedRead<BrotliDecoder<BufReader<EncodedBody>>, BytesCodec>),
     /// A `Zstd` decoder will uncompress the zstd-encoded response content before returning it.
-    Zstd(FramedRead<ZstdDecoder<StreamReader<Peekable<BodyStream>, Bytes>>, BytesCodec>),
+    Zstd(FramedRead<ZstdDecoder<BufReader<EncodedBody>>, BytesCodec>),
     /// A decoder that doesn't have a value yet.
     Pending(Pending),
 }
@@ -123,13 +121,9 @@ impl Decoder {
     ///
     /// This decoder will emit the underlying bytes as-is.
     #[inline]
-    fn plain_text(
-        body: BoxedBody,
-        is_secure_scheme: bool,
-        content_length: Option<ContentLength>,
-    ) -> Decoder {
+    fn plain_text(body: BodyStream) -> Decoder {
         Decoder {
-            inner: Inner::PlainText(BodyStream::new(body, is_secure_scheme, content_length)),
+            inner: Inner::PlainText(body),
         }
     }
 
@@ -137,15 +131,10 @@ impl Decoder {
     ///
     /// This decoder will buffer and decompress bytes that are encoded in the expected format.
     #[inline]
-    fn pending(
-        body: BoxedBody,
-        type_: DecoderType,
-        is_secure_scheme: bool,
-        content_length: Option<ContentLength>,
-    ) -> Decoder {
+    fn pending(body: BodyStream, type_: DecoderType) -> Decoder {
         Decoder {
             inner: Inner::Pending(Pending {
-                body: BodyStream::new(body, is_secure_scheme, content_length).peekable(),
+                body: body.peekable(),
                 type_,
             }),
         }
@@ -156,18 +145,14 @@ impl Decoder {
         !matches!(self.inner, Inner::PlainText(_))
     }
 
-    /// Constructs a Decoder from a hyper response.
-    ///
-    /// A decoder is just a wrapper around the hyper response that knows
-    /// how to decode the content body of the response.
+    /// Constructs a Decoder from response headers and the bytes the embedder returned.
     ///
     /// Uses the correct variant by inspecting the Content-Encoding header.
-    pub fn detect(response: Response<BoxedBody>, is_secure_scheme: bool) -> Response<Decoder> {
-        let values = response
-            .headers()
+    pub fn detect(headers: &HeaderMap, body: Vec<u8>, _is_secure_scheme: bool) -> Decoder {
+        let values = headers
             .get_all(CONTENT_ENCODING)
             .iter()
-            .chain(response.headers().get_all(TRANSFER_ENCODING).iter());
+            .chain(headers.get_all(TRANSFER_ENCODING).iter());
         let decoder = values.fold(None, |acc, enc| {
             acc.or_else(|| {
                 if enc == HeaderValue::from_static("gzip") {
@@ -183,12 +168,10 @@ impl Decoder {
                 }
             })
         });
-        let content_length = response.headers().typed_get::<ContentLength>();
+        let body = BodyStream::new(body);
         match decoder {
-            Some(type_) => {
-                response.map(|r| Decoder::pending(r, type_, is_secure_scheme, content_length))
-            },
-            None => response.map(|r| Decoder::plain_text(r, is_secure_scheme, content_length)),
+            Some(type_) => Decoder::pending(body, type_),
+            None => Decoder::plain_text(body),
         }
     }
 }
@@ -203,19 +186,19 @@ impl Stream for Decoder {
             {
                 Ok(inner) => {
                     self.inner = inner;
-                    self.poll_next(cx)
+                    Pin::new(&mut *self).poll_next(cx)
                 },
                 Err(e) => Poll::Ready(Some(Err(e))),
             },
             Inner::PlainText(ref mut body) => Pin::new(body).poll_next(cx),
-            Inner::Gzip(ref mut decoder) => {
+            Inner::Brotli(ref mut decoder) => {
                 match futures_core::ready!(Pin::new(decoder).poll_next(cx)) {
                     Some(Ok(bytes)) => Poll::Ready(Some(Ok(bytes.freeze()))),
                     Some(Err(err)) => Poll::Ready(Some(Err(map_decode_error(err)))),
                     None => Poll::Ready(None),
                 }
             },
-            Inner::Brotli(ref mut decoder) => {
+            Inner::Gzip(ref mut decoder) => {
                 match futures_core::ready!(Pin::new(decoder).poll_next(cx)) {
                     Some(Ok(bytes)) => Poll::Ready(Some(Ok(bytes.freeze()))),
                     Some(Err(err)) => Poll::Ready(Some(Err(map_decode_error(err)))),
@@ -260,25 +243,26 @@ impl Future for Pending {
         };
 
         let body = std::mem::replace(&mut self.body, BodyStream::empty().peekable());
+        let reader = BufReader::new(StreamReader::new(body));
 
         match self.type_ {
             DecoderType::Brotli => Poll::Ready(Ok(Inner::Brotli(FramedRead::with_capacity(
-                BrotliDecoder::new(StreamReader::new(body)),
+                BrotliDecoder::new(reader),
                 BytesCodec::new(),
                 DECODER_BUFFER_SIZE,
             )))),
             DecoderType::Gzip => Poll::Ready(Ok(Inner::Gzip(FramedRead::with_capacity(
-                GzipDecoder::new(StreamReader::new(body)),
+                GzipDecoder::new(reader),
                 BytesCodec::new(),
                 DECODER_BUFFER_SIZE,
             )))),
             DecoderType::Deflate => Poll::Ready(Ok(Inner::Deflate(FramedRead::with_capacity(
-                ZlibDecoder::new(StreamReader::new(body)),
+                ZlibDecoder::new(reader),
                 BytesCodec::new(),
                 DECODER_BUFFER_SIZE,
             )))),
             DecoderType::Zstd => Poll::Ready(Ok(Inner::Zstd(FramedRead::with_capacity(
-                ZstdDecoder::new(StreamReader::new(body)),
+                ZstdDecoder::new(reader),
                 BytesCodec::new(),
                 DECODER_BUFFER_SIZE,
             )))),
@@ -287,30 +271,19 @@ impl Future for Pending {
 }
 
 struct BodyStream {
-    body: BoxedBody,
-    is_secure_scheme: bool,
-    content_length: Option<ContentLength>,
-    total_read: u64,
+    bytes: Cursor<Vec<u8>>,
 }
 
 impl BodyStream {
     fn empty() -> Self {
         BodyStream {
-            body: http_body_util::Empty::new()
-                .map_err(|_| unreachable!())
-                .boxed(),
-            is_secure_scheme: false,
-            content_length: None,
-            total_read: 0,
+            bytes: Cursor::new(Vec::new()),
         }
     }
 
-    fn new(body: BoxedBody, is_secure_scheme: bool, content_length: Option<ContentLength>) -> Self {
+    fn new(body: Vec<u8>) -> Self {
         BodyStream {
-            body,
-            is_secure_scheme,
-            content_length,
-            total_read: 0,
+            bytes: Cursor::new(body),
         }
     }
 }
@@ -318,35 +291,15 @@ impl BodyStream {
 impl Stream for BodyStream {
     type Item = Result<Bytes, io::Error>;
 
-    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context) -> Poll<Option<Self::Item>> {
-        match futures_core::ready!(Pin::new(&mut self.body).poll_frame(cx)) {
-            Some(Ok(bytes)) => {
-                let Ok(bytes) = bytes.into_data() else {
-                    return Poll::Ready(None);
-                };
-                self.total_read += bytes.len() as u64;
-                Poll::Ready(Some(Ok(bytes)))
-            },
-            Some(Err(err)) => {
-                // To prevent truncation attacks rustls treats close connection without a close_notify as
-                // an error of type std::io::Error with ErrorKind::UnexpectedEof.
-                // https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof
-                //
-                // The error can be safely ignored if we known that all content was received or is explicitly
-                // set in preferences.
-                let all_content_read = self.content_length.is_some_and(|c| c.0 == self.total_read);
-                if self.is_secure_scheme && all_content_read {
-                    let source = err.source();
-                    let is_unexpected_eof = source
-                        .and_then(|e| e.downcast_ref::<io::Error>())
-                        .is_some_and(|e| e.kind() == io::ErrorKind::UnexpectedEof);
-                    if is_unexpected_eof {
-                        return Poll::Ready(None);
-                    }
-                }
-                Poll::Ready(Some(Err(io::Error::other(BodyStreamError(err.into())))))
-            },
-            None => Poll::Ready(None),
+    fn poll_next(mut self: Pin<&mut Self>, _cx: &mut Context) -> Poll<Option<Self::Item>> {
+        let position = self.bytes.position() as usize;
+        let data = self.bytes.get_ref();
+        if position >= data.len() {
+            return Poll::Ready(None);
         }
+        let end = (position + DECODER_BUFFER_SIZE).min(data.len());
+        let chunk = Bytes::copy_from_slice(&data[position..end]);
+        self.bytes.set_position(end as u64);
+        Poll::Ready(Some(Ok(chunk)))
     }
 }

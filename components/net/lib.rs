@@ -19,7 +19,6 @@ pub mod hsts;
 pub mod http_cache;
 pub mod http_loader;
 pub mod image_cache;
-pub mod local_directory_listing;
 pub mod network_hook;
 pub mod protocols;
 pub mod request_interceptor;
@@ -28,7 +27,6 @@ pub mod subresource_integrity;
 pub mod tor_connector;
 pub mod transport_dialer;
 pub mod transport_url;
-pub mod unix_connector;
 #[cfg(feature = "test-util")]
 pub mod test_util;
 mod websocket_loader;

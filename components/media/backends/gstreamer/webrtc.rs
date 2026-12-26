@@ -205,11 +205,11 @@ impl WebRtcControllerBackend for GStreamerWebRtcController {
     }
 
     fn configure(&mut self, stun_server: &str, policy: BundlePolicy) -> WebRtcResult {
-        self.webrtc
-            .set_property_from_str("stun-server", stun_server);
-        self.webrtc
-            .set_property_from_str("bundle-policy", policy.as_str());
-        Ok(())
+        // STUN and ICE sockets stay closed. The embedder network does not carry them.
+        let _ = (stun_server, policy);
+        Err(WebRtcError::Backend(
+            "WebRTC ICE sockets are unavailable until the embedder carries them".into(),
+        ))
     }
 
     fn internal_event(&mut self, e: thread::InternalEvent) -> WebRtcResult {
@@ -649,38 +649,78 @@ impl GStreamerWebRtcController {
     }
 }
 
+/// Controller that never creates webrtcbin and never opens ICE or STUN sockets.
+pub struct RefusedWebRtcController;
+
+fn refused() -> WebRtcError {
+    WebRtcError::Backend(
+        "WebRTC ICE sockets are unavailable until the embedder carries them".into(),
+    )
+}
+
+impl WebRtcControllerBackend for RefusedWebRtcController {
+    fn configure(&mut self, stun_server: &str, policy: BundlePolicy) -> WebRtcResult {
+        let _ = (stun_server, policy);
+        Err(refused())
+    }
+    fn set_remote_description(
+        &mut self,
+        _: SessionDescription,
+        _: Box<dyn FnOnce() + Send + 'static>,
+    ) -> WebRtcResult {
+        Err(refused())
+    }
+    fn set_local_description(
+        &mut self,
+        _: SessionDescription,
+        _: Box<dyn FnOnce() + Send + 'static>,
+    ) -> WebRtcResult {
+        Err(refused())
+    }
+    fn add_ice_candidate(&mut self, _: IceCandidate) -> WebRtcResult {
+        Err(refused())
+    }
+    fn create_offer(
+        &mut self,
+        _: Box<dyn FnOnce(SessionDescription) + Send + 'static>,
+    ) -> WebRtcResult {
+        Err(refused())
+    }
+    fn create_answer(
+        &mut self,
+        _: Box<dyn FnOnce(SessionDescription) + Send + 'static>,
+    ) -> WebRtcResult {
+        Err(refused())
+    }
+    fn add_stream(&mut self, _: &MediaStreamId) -> WebRtcResult {
+        Err(refused())
+    }
+    fn create_data_channel(&mut self, _: &DataChannelInit) -> WebRtcDataChannelResult {
+        Err(refused())
+    }
+    fn close_data_channel(&mut self, _: &DataChannelId) -> WebRtcResult {
+        Err(refused())
+    }
+    fn send_data_channel_message(
+        &mut self,
+        _: &DataChannelId,
+        _: &DataChannelMessage,
+    ) -> WebRtcResult {
+        Err(refused())
+    }
+    fn internal_event(&mut self, _: thread::InternalEvent) -> WebRtcResult {
+        Err(refused())
+    }
+    fn quit(&mut self) {}
+}
+
 pub fn construct(
     signaller: Box<dyn WebRtcSignaller>,
     thread: WebRtcThread,
 ) -> Result<GStreamerWebRtcController, WebRtcError> {
-    let main_loop = glib::MainLoop::new(None, false);
-    let pipeline = gstreamer::Pipeline::with_name("webrtc main");
-    pipeline.set_start_time(gstreamer::ClockTime::NONE);
-    pipeline.set_base_time(*BACKEND_BASE_TIME);
-    pipeline.use_clock(Some(&gstreamer::SystemClock::obtain()));
-    let webrtc = gstreamer::ElementFactory::make("webrtcbin")
-        .name("sendrecv")
-        .build()
-        .map_err(|error| format!("webrtcbin element not found: {error:?}"))?;
-    let mut controller = GStreamerWebRtcController {
-        webrtc,
-        pipeline,
-        signaller,
-        thread,
-        remote_mline_info: vec![],
-        pending_remote_mline_info: vec![],
-        streams: vec![],
-        pending_streams: vec![],
-        pt_counter: 96,
-        request_pad_counter: 0,
-        remote_offer_generation: 0,
-        delayed_negotiation: false,
-        _main_loop: main_loop,
-        data_channels: Arc::new(Mutex::new(HashMap::new())),
-        next_data_channel_id: Arc::new(AtomicUsize::new(0)),
-    };
-    controller.start_pipeline()?;
-    Ok(controller)
+    // Creating webrtcbin would let GStreamer open ICE and STUN sockets.
+    let _ = (signaller, thread);
+    Err(refused())
 }
 
 fn on_offer_or_answer_created(
