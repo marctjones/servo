@@ -8,8 +8,18 @@ use std::path::{Path, PathBuf};
 use servo::net::transport_url::{Transport, TransportUrl};
 use servo::{RequestTransport, ServoUrl, is_reg_domain};
 
+fn parsed_transport_url(input: &str) -> Option<(ServoUrl, RequestTransport, Option<String>)> {
+    let transport_url = TransportUrl::parse(input).ok()?;
+    let transport = request_transport(*transport_url.transport());
+    let socket_path = transport_url.unix_socket_path().map(|s| s.to_string());
+    Some((transport_url.into_url(), transport, socket_path))
+}
+
 #[cfg(not(any(target_os = "android", target_env = "ohos")))]
 pub fn parse_url_or_filename(cwd: &Path, input: &str) -> Result<ServoUrl, ()> {
+    if let Some((url, _, _)) = parsed_transport_url(input) {
+        return Ok(url);
+    }
     match ServoUrl::parse(input) {
         Ok(url) => Ok(url),
         Err(url::ParseError::RelativeUrlWithoutBase) => {
@@ -44,9 +54,7 @@ pub fn get_default_url(
                 new_url = cmdline_url.map(|url| (url, RequestTransport::Tcp, None));
             },
             (scheme, None, Err(_)) if is_localhost(scheme) || is_domain_like(scheme) => {
-                new_url = ServoUrl::parse(&format!("http://{}:{}", scheme, url.path()))
-                    .ok()
-                    .map(|url| (url, RequestTransport::Tcp, None));
+                new_url = parsed_transport_url(&format!("http://{}:{}", scheme, url.path()));
             },
             _ => {},
         }
@@ -77,28 +85,24 @@ pub fn get_default_url(
 
 /// Interpret an input URL.
 ///
-/// If this is not a valid URL, try to "fix" it by adding a scheme or if all else fails,
-/// interpret the string as a search term.
+/// Every URL that the transport parser accepts keeps that parser's transport.
+/// Strings the transport parser rejects, such as search terms and `about:`
+/// pages, still use the shell's file, domain, and search helpers.
 pub(crate) fn location_bar_input_to_url(
     request: &str,
     searchpage: &str,
 ) -> Option<(ServoUrl, RequestTransport, Option<String>)> {
     let request = request.trim();
 
-    // Extended transport syntax such as http::unix///tmp/app.sock/
-    if request.contains("::") {
-        if let Ok(transport_url) = TransportUrl::parse(request) {
-            let transport = request_transport(*transport_url.transport());
-            let socket_path = transport_url.unix_socket_path().map(|s| s.to_string());
-            return Some((transport_url.into_url(), transport, socket_path));
-        }
+    if let Some(parsed) = parsed_transport_url(request) {
+        return Some(parsed);
     }
 
     let input_url = ServoUrl::parse(request).ok();
     let url = if let Some(url) = input_url {
         match (url.scheme(), url.host(), url.to_file_path()) {
             (scheme, None, Err(_)) if is_localhost(scheme) || is_domain_like(scheme) => {
-                ServoUrl::parse(&format!("http://{}:{}", scheme, url.path())).ok()
+                return parsed_transport_url(&format!("http://{}:{}", scheme, url.path()));
             },
             _ => Some(url),
         }
@@ -107,6 +111,9 @@ pub(crate) fn location_bar_input_to_url(
             .or_else(|| try_as_domain(request))
             .or_else(|| try_as_search_page(request, searchpage))
     }?;
+    if let Some(parsed) = parsed_transport_url(url.as_str()) {
+        return Some(parsed);
+    }
     Some((url, RequestTransport::Tcp, None))
 }
 
@@ -128,7 +135,7 @@ fn try_as_file(request: &str) -> Option<ServoUrl> {
 
 fn try_as_domain(request: &str) -> Option<ServoUrl> {
     if !request.contains(' ') && is_reg_domain(request) || is_domain_like(request) {
-        return ServoUrl::parse(&format!("https://{}", request)).ok();
+        return parsed_transport_url(&format!("https://{}", request)).map(|(url, _, _)| url);
     }
     None
 }

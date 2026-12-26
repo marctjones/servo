@@ -211,6 +211,12 @@ impl TorManager {
             }
         }
 
+        if crate::transport_dialer::embedder_dials_required() && tor_dialer().is_none() {
+            warn!("Tor dialer is required and none is installed");
+            *self.status.write().await = TorStatus::Failed;
+            return;
+        }
+
         if let Some(dialer) = tor_dialer() {
             info!("Bootstrapping in-process Tor dialer");
             *self.status.write().await = TorStatus::Checking;
@@ -298,6 +304,13 @@ impl TorManager {
 
     /// Connect to a target through the in-process dialer, or the Tor SOCKS5 proxy
     pub async fn connect(&self, host: &str, port: u16) -> io::Result<TorConn> {
+        if crate::transport_dialer::embedder_dials_required() && tor_dialer().is_none() {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "Tor dialer is required and none is installed",
+            ));
+        }
+
         if let Some(dialer) = tor_dialer() {
             if !self.status().await.is_ready() {
                 self.check_proxy().await;

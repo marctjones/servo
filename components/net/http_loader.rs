@@ -136,7 +136,8 @@ pub struct HttpState {
     pub history_states: RwLock<FxHashMap<HistoryStateId, Vec<u8>>>,
     pub client: ServoClient,
     /// Unix domain socket client for local IPC connections
-    pub unix_client: Option<Client<hyperlocal::UnixConnector, crate::connector::BoxedBody>>,
+    pub unix_client:
+        Option<Client<crate::unix_connector::ServoUnixHttpConnector, crate::connector::BoxedBody>>,
     /// Tor network client manager for anonymous browsing
     pub tor_manager: Arc<crate::tor_connector::TorManager>,
     pub override_manager: CertificateErrorOverrideManager,
@@ -2290,6 +2291,12 @@ async fn http_network_fetch(
         // request’s current URL, includeCredentials, and newConnection.
         _ => {
             // Use transport info from the request instead of re-parsing the URL.
+            if fetch_params.request.transport == Transport::Quic {
+                return Response::network_error(NetworkError::HttpError(
+                    "QUIC transport is not available".into(),
+                ));
+            }
+
             let is_unix_socket = fetch_params.request.transport == Transport::Unix;
             let is_tor = fetch_params.request.transport == Transport::Tor
                 || url

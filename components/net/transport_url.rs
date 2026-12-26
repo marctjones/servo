@@ -186,6 +186,18 @@ impl TransportUrl {
         // Step 5: Parse with standard ServoUrl parser
         let url = ServoUrl::parse(&reconstructed)?;
 
+        // Ordinary .onion hosts select Tor unless a different transport was explicit.
+        let transport = if !explicit
+            && url
+                .host_str()
+                .map(|host| host.ends_with(".onion"))
+                .unwrap_or(false)
+        {
+            Transport::Tor
+        } else {
+            transport
+        };
+
         Ok(TransportUrl {
             url,
             transport,
@@ -684,6 +696,18 @@ mod tests {
         assert_eq!(url.transport(), &Transport::Quic);
         assert_eq!(url.original_scheme(), "http");
         assert!(url.has_explicit_transport());
+    }
+
+    #[test]
+    fn test_onion_host_selects_tor() {
+        let url = TransportUrl::parse("http://example.onion/").unwrap();
+        assert_eq!(url.transport(), &Transport::Tor);
+        assert!(!url.has_explicit_transport());
+    }
+
+    #[test]
+    fn test_unknown_transport_is_rejected() {
+        assert!(TransportUrl::parse("http::unknown//example.com/").is_err());
     }
 
     #[test]

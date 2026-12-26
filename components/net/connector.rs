@@ -88,11 +88,31 @@ impl Service<Destination> for ServoHttpConnector {
             }
         }
 
-        Box::pin(
-            self.inner
+        let mut inner = self.inner.clone();
+        Box::pin(async move {
+            if crate::transport_dialer::tcp_dialer().is_some()
+                || crate::transport_dialer::embedder_dials_required()
+            {
+                let host = new_dest.host().ok_or_else(|| {
+                    ConnectionError::HttpError("TCP dial is missing a host".into())
+                })?;
+                let port = new_dest.port_u16().unwrap_or_else(|| {
+                    match new_dest.scheme_str() {
+                        Some("https") | Some("wss") => 443,
+                        _ => 80,
+                    }
+                });
+                let stream = crate::transport_dialer::dial_tcp(host, port)
+                    .await
+                    .map_err(|error| ConnectionError::HttpError(BoxError::from(error)))?;
+                return Ok(TokioIo::new(stream));
+            }
+
+            inner
                 .call(new_dest)
-                .map_err(|error| ConnectionError::HttpError(BoxError::from(error))),
-        )
+                .await
+                .map_err(|error| ConnectionError::HttpError(BoxError::from(error)))
+        })
     }
 
     fn poll_ready(&mut self, _cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
@@ -692,8 +712,9 @@ pub fn create_http_client(tls_config: TlsConfig) -> ServoClient {
 }
 
 /// Create an HTTP client for Unix domain sockets
-pub fn create_unix_http_client() -> Client<hyperlocal::UnixConnector, BoxedBody> {
+pub fn create_unix_http_client() -> Client<crate::unix_connector::ServoUnixHttpConnector, BoxedBody>
+{
     Client::builder(TokioExecutor {})
         .http1_title_case_headers(true)
-        .build(hyperlocal::UnixConnector)
+        .build(crate::unix_connector::ServoUnixHttpConnector)
 }

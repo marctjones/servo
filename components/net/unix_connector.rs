@@ -5,13 +5,18 @@
 //! Unix domain socket connector for Servo networking
 
 use std::collections::HashMap;
+use std::future::Future;
+use std::io;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::{Arc, RwLock};
 use std::task::{Context, Poll};
 
 use http::uri::Uri;
+use hyper_util::rt::TokioIo;
 use hyperlocal::UnixConnector as HyperlocalConnector;
 use log::{debug, warn};
+use tokio::net::UnixStream;
 use tower::Service;
 
 /// Validates a socket path for security concerns
@@ -220,4 +225,76 @@ impl Service<Uri> for ServoUnixConnector {
     fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
         self.inner.poll_ready(cx)
     }
+}
+
+/// HTTP connector that dials Unix sockets through the embedder when one is installed.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ServoUnixHttpConnector;
+
+impl Service<Uri> for ServoUnixHttpConnector {
+    type Response = TokioIo<UnixStream>;
+    type Error = io::Error;
+    type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
+
+    fn call(&mut self, uri: Uri) -> Self::Future {
+        Box::pin(async move {
+            let path = unix_socket_path_from_uri(&uri)?;
+            let stream = crate::transport_dialer::dial_unix(&path).await?;
+            Ok(TokioIo::new(stream))
+        })
+    }
+
+    fn poll_ready(&mut self, _cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        Poll::Ready(Ok(()))
+    }
+}
+
+fn unix_socket_path_from_uri(uri: &Uri) -> io::Result<String> {
+    if uri.scheme_str() != Some("unix") {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Unix HTTP URI scheme must be unix",
+        ));
+    }
+    let host = uri.host().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Unix HTTP URI is missing the encoded socket path",
+        )
+    })?;
+    decode_hex_path(host)
+}
+
+fn decode_hex_path(host: &str) -> io::Result<String> {
+    if host.len() % 2 != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Unix socket path is not valid hex",
+        ));
+    }
+    let mut bytes = Vec::with_capacity(host.len() / 2);
+    let encoded = host.as_bytes();
+    let mut index = 0;
+    while index < encoded.len() {
+        let pair = std::str::from_utf8(&encoded[index..index + 2]).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Unix socket path is not valid hex",
+            )
+        })?;
+        let byte = u8::from_str_radix(pair, 16).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Unix socket path is not valid hex",
+            )
+        })?;
+        bytes.push(byte);
+        index += 2;
+    }
+    String::from_utf8(bytes).map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Unix socket path is not valid UTF-8",
+        )
+    })
 }
