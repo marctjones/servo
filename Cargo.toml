@@ -9,6 +9,7 @@ members = [
     "ports/servoapp",
     "tests/capi",
     "tests/unit/*",
+    "third_party/webrender",
 ]
 default-members = ["ports/servoshell"]
 exclude = [".cargo", "support/crown"]
@@ -464,6 +465,11 @@ lto = "thin"
 codegen-units = 1
 
 [patch.crates-io]
+# Vendored Webrender 0.70.1 with derive_more imported without #[macro_use].
+# Arti enables derive_more's eq feature; the macro import makes RenderTaskId
+# non-structural and Webrender fails to compile in the same graph as Arti.
+webrender = { path = "third_party/webrender" }
+
 # If you need to temporarily test Servo with a local fork of some upstream
 # crate, add that here. Use the form:
 #

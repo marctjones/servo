@@ -85,6 +85,7 @@ use crate::async_runtime::spawn_task;
 use crate::connector::{
     CertificateErrorOverrideManager, ServoClient, TlsHandshakeInfo, create_tls_config,
 };
+use hyper_util::rt::TokioIo;
 use crate::cookie::ServoCookie;
 use crate::cookie_storage::CookieStorage;
 use crate::decoder::Decoder;
@@ -2307,6 +2308,9 @@ async fn http_network_fetch(
 
             if is_tor {
                 let tor_manager = &context.state.tor_manager;
+                if !tor_manager.status().await.is_ready() {
+                    tor_manager.start().await;
+                }
                 let tor_status = tor_manager.status().await;
                 if !tor_status.is_ready() {
                     if url
@@ -2341,12 +2345,23 @@ async fn http_network_fetch(
                 debug!("Connecting via Tor to {}:{}", host, port);
 
                 match tor_manager.connect(&host, port).await {
-                    Ok(_stream) => {
+                    Ok(stream) => {
                         info!("Tor connection established to {}:{}", host, port);
-                        return Response::network_error(NetworkError::HttpError(format!(
-                            "Tor connection to {}:{} successful but HTTP over Tor not yet fully implemented",
-                            host, port
-                        )));
+                        match send_request_over_tor(
+                            stream,
+                            &url,
+                            &host,
+                            fetch_params.request.method.clone(),
+                            fetch_params.request.headers.clone(),
+                            body,
+                            context,
+                            fetch_terminated_sender.clone(),
+                        )
+                        .await
+                        {
+                            Ok(response) => response,
+                            Err(error) => return Response::network_error(error),
+                        }
                     },
                     Err(e) => {
                         warn!("Tor connection failed to {}:{}: {}", host, port, e);
@@ -3297,4 +3312,148 @@ fn set_requests_referrer_policy_on_redirect(request: &mut Request, response: &Re
     if referrer_policy != ReferrerPolicy::EmptyString {
         request.referrer_policy = referrer_policy;
     }
+}
+
+/// Send one HTTP request over an already-open Tor stream.
+async fn send_request_over_tor(
+    stream: crate::tor_connector::TorConn,
+    url: &ServoUrl,
+    host: &str,
+    method: Method,
+    headers: HeaderMap,
+    body: Option<StdArc<Mutex<Option<ipc_channel::ipc::IpcSender<BodyChunkRequest>>>>>,
+    context: &FetchContext,
+    fetch_terminated_sender: UnboundedSender<bool>,
+) -> Result<(HyperResponse<Decoder>, DevtoolsResponse), NetworkError> {
+    let request_body = tor_request_body(body, fetch_terminated_sender).await;
+
+    let mut path = url.path().to_string();
+    if path.is_empty() {
+        path.push('/');
+    }
+    if let Some(query) = url.query() {
+        path.push('?');
+        path.push_str(query);
+    }
+
+    let mut builder = HyperRequest::builder().method(&method).uri(path);
+    for (name, value) in headers.iter() {
+        builder = builder.header(name, value);
+    }
+    if !headers.contains_key(header::HOST) {
+        let port = url.port();
+        let host_header = match port {
+            Some(port) => format!("{host}:{port}"),
+            None => host.to_string(),
+        };
+        builder = builder.header(header::HOST, host_header);
+    }
+    let hyper_request = builder.body(request_body).map_err(|error| {
+        NetworkError::HttpError(format!("Failed to build Tor request: {error}"))
+    })?;
+
+    let response = if url.scheme() == "https" {
+        let mut tls_config = create_tls_config(
+            context.ca_certificates.clone(),
+            context.ignore_certificate_errors,
+            context.state.override_manager.clone(),
+        );
+        tls_config.alpn_protocols = vec![b"http/1.1".to_vec()];
+        let connector = tokio_rustls::TlsConnector::from(StdArc::new(tls_config));
+        let server_name = rustls_pki_types::ServerName::try_from(host.to_string()).map_err(|_| {
+            NetworkError::HttpError(format!("Invalid TLS server name for Tor host {host}"))
+        })?;
+        let tls_stream = connector.connect(server_name, stream).await.map_err(|error| {
+            NetworkError::HttpError(format!("TLS over Tor failed: {error}"))
+        })?;
+        send_http1(TokioIo::new(tls_stream), hyper_request).await?
+    } else {
+        send_http1(TokioIo::new(stream), hyper_request).await?
+    };
+
+    let (parts, body) = response.into_parts();
+    let boxed_body = body.map_err(Into::into).boxed();
+    let response = HyperResponse::from_parts(parts, boxed_body);
+    Ok((
+        Decoder::detect(response, url.scheme() == "https"),
+        None,
+    ))
+}
+
+async fn send_http1<S>(
+    io: TokioIo<S>,
+    request: HyperRequest<crate::connector::BoxedBody>,
+) -> Result<HyperResponse<hyper::body::Incoming>, NetworkError>
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
+    let (mut sender, connection) = hyper::client::conn::http1::handshake(io)
+        .await
+        .map_err(|error| NetworkError::HttpError(format!("Tor HTTP handshake failed: {error}")))?;
+    tokio::spawn(async move {
+        if let Err(error) = connection.await {
+            warn!("Tor HTTP connection closed: {error}");
+        }
+    });
+    sender
+        .send_request(request)
+        .await
+        .map_err(|error| NetworkError::HttpError(format!("Tor HTTP request failed: {error}")))
+}
+
+async fn tor_request_body(
+    body: Option<StdArc<Mutex<Option<ipc_channel::ipc::IpcSender<BodyChunkRequest>>>>>,
+    fetch_terminated_sender: UnboundedSender<bool>,
+) -> crate::connector::BoxedBody {
+    let Some(chunk_requester) = body else {
+        return http_body_util::Empty::new()
+            .map_err(|_| unreachable!())
+            .boxed();
+    };
+
+    let (body_chan, body_port) = ipc::channel().unwrap();
+    {
+        let requester = chunk_requester.lock();
+        if let Some(requester) = requester.as_ref() {
+            let _ = requester.send(BodyChunkRequest::Connect(body_chan));
+            let _ = requester.send(BodyChunkRequest::Chunk);
+        }
+    }
+
+    let (chunk_sender, mut chunk_receiver) = unbounded_channel();
+    let chunk_requester_for_route = chunk_requester.clone();
+    ROUTER.add_typed_route(
+        body_port,
+        Box::new(move |message| {
+            let wants_next = matches!(message, Ok(BodyChunkResponse::Chunk(_)));
+            let _ = chunk_sender.send(message);
+            if wants_next {
+                let requester = chunk_requester_for_route.lock();
+                if let Some(requester) = requester.as_ref() {
+                    let _ = requester.send(BodyChunkRequest::Chunk);
+                }
+            }
+        }),
+    );
+
+    let mut body_bytes = vec![];
+    while let Some(message) = chunk_receiver.recv().await {
+        match message {
+            Ok(BodyChunkResponse::Chunk(bytes)) => {
+                body_bytes.extend_from_slice(bytes.as_ref());
+            },
+            Ok(BodyChunkResponse::Done) | Err(_) => {
+                let _ = fetch_terminated_sender.send(false);
+                break;
+            },
+            Ok(BodyChunkResponse::Error) => {
+                let _ = fetch_terminated_sender.send(true);
+                break;
+            },
+        }
+    }
+
+    Full::new(body_bytes.into())
+        .map_err(|_| unreachable!())
+        .boxed()
 }
