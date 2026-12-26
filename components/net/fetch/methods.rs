@@ -1138,6 +1138,8 @@ async fn scheme_fetch(
 
         "file" => embedder_file_fetch(request).await,
 
+        "ws" | "wss" => crate::network_hook::open_websocket(request).await,
+
         _ => match context.protocols.get(scheme) {
             Some(handler) => handler.load(request, done_chan, context).await,
             None => Response::network_error(NetworkError::UnsupportedScheme),

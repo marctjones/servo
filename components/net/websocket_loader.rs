@@ -318,19 +318,31 @@ pub(crate) async fn start_websocket(
 ) -> Result<Response, Error> {
     trace!("starting WS connection to {}", client.url());
 
-    // WebSocket opens stay closed until the embedder Network grows open_websocket.
-    // Servo does not dial, resolve, or terminate TLS for a WebSocket itself.
+    // WebSocket opens go through the embedder. Servo does not dial, resolve, or terminate TLS.
     let _ = (
         http_state,
         resource_event_sender,
         protocols,
         tls_config,
         dom_action_receiver,
-        crate::network_hook::hooks_ready(),
     );
+    let response = crate::network_hook::open_websocket(client).await;
+    if response.is_network_error() {
+        let reason = response
+            .get_network_error()
+            .map(|error| format!("{error:?}"))
+            .unwrap_or_else(|| "embedder refused the WebSocket".into());
+        return Err(Error::Io(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            reason,
+        )));
+    }
+    // The embedder accepted the open, but Servo has no socket of its own to hand
+    // to the page. The stream stays with the embedder. Until that stream is
+    // returned, the open fails closed.
     return Err(Error::Io(std::io::Error::new(
         std::io::ErrorKind::PermissionDenied,
-        "WebSocket loads go through the embedder network",
+        "embedder WebSocket stream is not connected",
     )));
 
     let initiated_close = Arc::new(AtomicBool::new(false));

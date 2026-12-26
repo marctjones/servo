@@ -31,11 +31,11 @@ fn onion_hosts_are_recognized() {
 
 #[test]
 fn udp_policy_can_be_turned_off() {
-    let previous = udp_allowed();
+    // The embedder network is the authority. set_udp_allowed stays for the Rigging pin.
     set_udp_allowed(false);
     assert!(!udp_allowed());
-    set_udp_allowed(previous);
-    assert_eq!(udp_allowed(), previous);
+    set_udp_allowed(true);
+    assert!(!udp_allowed());
 }
 
 #[test]

@@ -18,7 +18,7 @@ use net::test_util::create_generic_embedder_proxy;
 use net_traits::FetchTaskTarget;
 use net_traits::blob_url_store::{BlobTokenCommunicator, UrlWithBlobClaim};
 use net_traits::filemanager_thread::FileTokenCheck;
-use net_traits::request::{Destination, Referrer, Request, RequestBuilder};
+use net_traits::request::{Destination, Referrer, Request, RequestBuilder, RequestMode};
 use net_traits::response::Response;
 use parking_lot::RwLock;
 use rustc_hash::FxHashMap;
@@ -143,5 +143,36 @@ fn file_load_fails_when_embedder_hooks_are_absent() {
     assert!(
         response.is_network_error(),
         "file load must fail when the embedder network is absent"
+    );
+}
+
+#[test]
+fn websocket_and_webrtc_fail_when_embedder_hooks_are_absent() {
+    assert!(!net_traits::transport_policy::udp_allowed());
+    assert!(!net_traits::transport_policy::webrtc_allowed());
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let url = ServoUrl::parse(&format!("http://127.0.0.1:{port}/")).unwrap();
+    let mut request = RequestBuilder::new(
+        Some(TEST_WEBVIEW_ID),
+        UrlWithBlobClaim::new(url.clone(), None),
+        Referrer::NoReferrer,
+    )
+    .origin(url.origin())
+    .policy_container(Default::default())
+    .build();
+    request.mode = RequestMode::WebSocket {
+        protocols: vec![],
+        original_url: url,
+    };
+
+    let response = fetch(request);
+    assert!(response.is_network_error());
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(
+        listener.accept().is_err(),
+        "Servo must not dial a WebSocket when the embedder network is absent"
     );
 }

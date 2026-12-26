@@ -1307,9 +1307,10 @@ fn test_response_cache_status_is_local() {
     let initial_response = fetch_with_context(request.clone(), &mut context);
     assert!(matches!(initial_response.cache_state, CacheState::None));
 
-    // Warm request - response should come from the cache.
+    // A stored response does not satisfy the load. The embedder is asked again.
     let cached_response = fetch_with_context(request.clone(), &mut context);
-    assert!(matches!(cached_response.cache_state, CacheState::Local));
+    assert!(matches!(cached_response.cache_state, CacheState::None));
+    assert!(!cached_response.is_network_error());
 
     let _ = server.close();
 }
@@ -1348,12 +1349,13 @@ fn test_response_cache_status_is_validated() {
     let initial_response = fetch_with_context(request.clone(), &mut context);
     assert!(matches!(initial_response.cache_state, CacheState::None));
 
-    // Warm request - response should come from the cache after revalidation with server.
+    // Revalidation stays with the embedder. Servo does not serve the stored body.
     let revalidated_response = fetch_with_context(request, &mut context);
     assert!(matches!(
         revalidated_response.cache_state,
-        CacheState::Validated
+        CacheState::None
     ));
+    assert!(!revalidated_response.is_network_error());
 
     let _ = server.close();
 }

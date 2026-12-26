@@ -27,6 +27,7 @@ use crate::create_generic_embedder_proxy_and_receiver;
 #[test]
 fn test_filemanager() {
     let _runtime = init_async_runtime();
+    net::test_util::install_test_embedder();
     let mut preferences = Preferences::default();
     preferences.dom_testing_html_input_element_select_files_enabled = true;
     servo_config::prefs::set(preferences);

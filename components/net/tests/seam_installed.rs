@@ -107,6 +107,16 @@ impl Network for RecordingNetwork {
             })
         })
     }
+
+    fn open_websocket(
+        &self,
+        request: DataRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<DataResponse, String>> + Send + '_>> {
+        Box::pin(async move {
+            self.seen.lock().unwrap().push(request);
+            Err("embedder refused the WebSocket".into())
+        })
+    }
 }
 
 fn fetch_context() -> FetchContext {
@@ -180,7 +190,7 @@ fn installed_hook_receives_the_parsed_url_and_reports_the_egress_peer() {
     .build();
     request.mode = RequestMode::Navigate;
 
-    let response = fetch(request);
+    let response = fetch(request.clone());
     assert!(!response.is_network_error());
     let actual = response.actual_response();
     match &*actual.body.lock() {
@@ -206,4 +216,30 @@ fn installed_hook_receives_the_parsed_url_and_reports_the_egress_peer() {
             fragment: Some("frag".into()),
         }
     );
+    drop(seen);
+
+    let again = fetch(request.clone());
+    assert!(!again.is_network_error());
+    assert_eq!(network.seen.lock().unwrap().len(), 2);
+
+    let ws_url = ServoUrl::parse("https://example.test:8080/socket").unwrap();
+    let mut ws = RequestBuilder::new(
+        Some(TEST_WEBVIEW_ID),
+        UrlWithBlobClaim::new(ws_url.clone(), None),
+        Referrer::NoReferrer,
+    )
+    .origin(ws_url.origin())
+    .policy_container(Default::default())
+    .build();
+    ws.mode = RequestMode::WebSocket {
+        protocols: vec![],
+        original_url: ws_url,
+    };
+    let ws_response = fetch(ws);
+    assert!(ws_response.is_network_error());
+    let seen = network.seen.lock().unwrap();
+    assert_eq!(seen.len(), 3);
+    assert_eq!(seen[2].parsed_url.scheme, "https");
+    assert_eq!(seen[2].parsed_url.path, "/socket");
+    assert!(!net_traits::transport_policy::webrtc_allowed());
 }

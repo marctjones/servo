@@ -612,24 +612,14 @@ impl FileManagerStore {
         origin: ImmutableOrigin,
         files: &mut Vec<SelectedFile>,
     ) -> Result<(), FileManagerThreadError> {
-        if !path.is_dir() {
-            files.push(self.create_entry(path, origin, None)?);
-            return Ok(());
+        // Directory walks are file reads. The embedder has no directory list yet,
+        // so a selected directory fails closed instead of walking the disk.
+        if path.is_dir() {
+            return Err(FileManagerThreadError::FileSystemError(
+                "directory reads go through the embedder".into(),
+            ));
         }
-        let root_name = path
-            .file_name()
-            .ok_or(FileManagerThreadError::FileSystemError(
-                "Invalid filepath".to_string(),
-            ))?;
-        let entries = walk_directory(path);
-        files.reserve(entries.len());
-        for (path, relative_path) in entries {
-            // A relative path starts from, and includes, the selected directory.
-            let relative_path = Path::new(root_name).join(relative_path);
-            // Paths in the entries API always use "/" as separator.
-            let relative_path = relative_path.to_string_lossy().replace('\\', "/");
-            files.push(self.create_entry(&path, origin.clone(), Some(relative_path))?);
-        }
+        files.push(self.create_entry(path, origin, None)?);
         Ok(())
     }
 
@@ -641,20 +631,27 @@ impl FileManagerStore {
     ) -> Result<SelectedFile, FileManagerThreadError> {
         use net_traits::filemanager_thread::FileManagerThreadError::FileSystemError;
 
-        let metadata = file_path
-            .metadata()
-            .map_err(|e| FileSystemError(e.to_string()))?;
-        let modified = metadata
-            .modified()
-            .map_err(|e| FileSystemError(e.to_string()))?;
-        let file_size = metadata.len();
+        let path = file_path.to_path_buf();
+        let bytes = std::thread::spawn(move || {
+            crate::async_runtime::spawn_blocking_task(crate::network_hook::read_path(&path))
+        })
+        .join()
+        .map_err(|_| FileSystemError("embedder file read thread failed".into()))?
+        .map_err(FileSystemError)?;
+        let modified = std::time::SystemTime::UNIX_EPOCH;
+        let file_size = bytes.len() as u64;
         let file_name = file_path
             .file_name()
             .ok_or(FileSystemError("Invalid filepath".to_string()))?;
 
-        let file_impl = FileImpl::MetaDataOnly(FileMetaData {
-            path: file_path.to_path_buf(),
+        let file_impl = FileImpl::Memory(BlobBuf {
+            filename: Some(file_name.to_string_lossy().into_owned()),
+            type_string: mime_guess::from_path(file_path)
+                .first()
+                .map(|mime| mime.to_string())
+                .unwrap_or_default(),
             size: file_size,
+            bytes,
         });
 
         let id = Uuid::new_v4();

@@ -90,6 +90,27 @@ pub trait Network: Send + Sync {
         &self,
         url: String,
     ) -> Pin<Box<dyn Future<Output = Result<DataResponse, String>> + Send + '_>>;
+
+    /// Open a WebSocket. The default refuses. Servo does not dial on its own.
+    fn open_websocket(
+        &self,
+        request: DataRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<DataResponse, String>> + Send + '_>> {
+        Box::pin(async move {
+            let _ = request;
+            Err("embedder refused the WebSocket".into())
+        })
+    }
+
+    /// Whether UDP may run. The default refuses.
+    fn udp_allowed(&self) -> bool {
+        false
+    }
+
+    /// Whether WebRTC may run. The default refuses.
+    fn webrtc_allowed(&self) -> bool {
+        false
+    }
 }
 
 static NETWORK: OnceLock<Arc<dyn Network>> = OnceLock::new();
@@ -98,7 +119,17 @@ static NETWORK: OnceLock<Arc<dyn Network>> = OnceLock::new();
 pub fn install(network: Arc<dyn Network>) -> Result<(), &'static str> {
     NETWORK
         .set(network)
-        .map_err(|_| "embedder network is already installed")
+        .map_err(|_| "embedder network is already installed")?;
+    net_traits::network_gate::install(udp_gate, webrtc_gate);
+    Ok(())
+}
+
+fn udp_gate() -> bool {
+    installed().is_some_and(|network| network.udp_allowed())
+}
+
+fn webrtc_gate() -> bool {
+    installed().is_some_and(|network| network.webrtc_allowed())
 }
 
 /// The installed network, if any.
@@ -263,4 +294,82 @@ async fn collect_request_body(request: &Request) -> Result<Vec<u8>, String> {
     done_rx
         .await
         .map_err(|_| "request body stream ended".to_string())?
+}
+
+/// Ask the embedder to open a WebSocket. Servo does not dial.
+pub async fn open_websocket(request: &Request) -> Response {
+    if !hooks_ready() {
+        return Response::network_error(missing_hook_error());
+    }
+    let Some(network) = installed() else {
+        return Response::network_error(missing_hook_error());
+    };
+    let Some(parsed_url) = ParsedUrl::from_servo_url(&request.current_url()) else {
+        return Response::network_error(NetworkError::HttpError(
+            "embedder URL parser rejected the request URL".into(),
+        ));
+    };
+    let job = DataRequest {
+        url: parsed_url.original.clone(),
+        parsed_url,
+        method: request.method.as_str().to_string(),
+        headers: request
+            .headers
+            .iter()
+            .map(|(name, value)| (name.as_str().to_string(), value.as_bytes().to_vec()))
+            .collect(),
+        body: Vec::new(),
+    };
+    match network.open_websocket(job).await {
+        Ok(data) => response_from_data(request, data),
+        Err(error) => Response::network_error(NetworkError::WebsocketConnectionFailure(error)),
+    }
+}
+
+/// Read a local path through the embedder. Servo does not open the path.
+pub async fn read_path(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    let path = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map_err(|error| error.to_string())?
+            .join(path)
+    };
+    let url = ServoUrl::from_file_path(&path).map_err(|_| "path is not a file URL".to_string())?;
+    let response = file_response_for_url(&url).await;
+    if response.is_network_error() {
+        return Err(response
+            .get_network_error()
+            .map(|error| format!("{error:?}"))
+            .unwrap_or_else(|| "embedder file read failed".into()));
+    }
+    match &*response.body.lock() {
+        ResponseBody::Done(body) => Ok(body.clone()),
+        _ => Err("embedder file read did not finish".into()),
+    }
+}
+
+async fn file_response_for_url(url: &ServoUrl) -> Response {
+    if !hooks_ready() {
+        return Response::network_error(missing_hook_error());
+    }
+    let Some(network) = installed() else {
+        return Response::network_error(missing_hook_error());
+    };
+    let Some(parsed_url) = ParsedUrl::from_servo_url(url) else {
+        return Response::network_error(NetworkError::ResourceLoadError(
+            "embedder URL parser rejected the file URL".into(),
+        ));
+    };
+    match network.read_file(parsed_url.original).await {
+        Ok(data) => {
+            let mut response = Response::new(url.clone(), ResourceFetchTiming::new(
+                net_traits::ResourceTimingType::None,
+            ));
+            response.peer = data.peer;
+            *response.body.lock() = ResponseBody::Done(data.body);
+            response
+        },
+        Err(error) => Response::network_error(NetworkError::ResourceLoadError(error)),
+    }
 }

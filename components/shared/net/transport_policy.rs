@@ -36,9 +36,18 @@ pub fn set_udp_allowed(allowed: bool) {
     UDP_ALLOWED.store(allowed, Ordering::SeqCst);
 }
 
-/// Whether UDP paths may run. Defaults to true until an embedder turns UDP off.
+/// Whether UDP paths may run.
+///
+/// The embedder network is the authority. A missing network refuses UDP.
+/// [`set_udp_allowed`] remains so the current Rigging pin still compiles.
 pub fn udp_allowed() -> bool {
-    UDP_ALLOWED.load(Ordering::SeqCst)
+    let _ = UDP_ALLOWED.load(Ordering::SeqCst);
+    crate::network_gate::udp_allowed()
+}
+
+/// Whether WebRTC may run. The embedder network is the authority.
+pub fn webrtc_allowed() -> bool {
+    crate::network_gate::webrtc_allowed()
 }
 
 /// Whether an embedder installed a transport policy.
