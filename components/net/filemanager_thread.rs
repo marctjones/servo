@@ -547,10 +547,42 @@ impl FileManagerStore {
         origin: ImmutableOrigin,
         files: &mut Vec<SelectedFile>,
     ) -> Result<(), FileManagerThreadError> {
-        // Directory walks are file reads. The embedder has no directory list yet,
-        // so a selected path is read through the embedder and a directory fails closed.
-        files.push(self.create_entry(path, origin, None)?);
-        Ok(())
+        // Directory walks ask the embedder. Servo does not stat or read the path.
+        let url = servo_url::ServoUrl::from_file_path(path).map_err(|_| {
+            FileManagerThreadError::FileSystemError("path is not a file URL".into())
+        })?;
+        let listing = std::thread::spawn({
+            let url = url.as_str().to_string();
+            move || {
+                crate::async_runtime::spawn_blocking_task(async move {
+                    let Some(network) = crate::network_hook::installed() else {
+                        return Err("embedder network is not installed".to_string());
+                    };
+                    network.list_directory(url).await
+                })
+            }
+        })
+        .join()
+        .map_err(|_| {
+            FileManagerThreadError::FileSystemError("embedder directory list thread failed".into())
+        })?;
+        match listing {
+            Ok(listing) => {
+                for entry in listing.entries {
+                    let child = path.join(&entry.name);
+                    if entry.is_dir {
+                        self.create_entries(&child, origin.clone(), files)?;
+                    } else {
+                        files.push(self.create_entry(&child, origin.clone(), Some(entry.name))?);
+                    }
+                }
+                Ok(())
+            },
+            Err(_) => {
+                files.push(self.create_entry(path, origin, None)?);
+                Ok(())
+            },
+        }
     }
 
     fn create_entry(

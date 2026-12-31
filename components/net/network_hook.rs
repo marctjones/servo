@@ -23,60 +23,41 @@ use net_traits::{NetworkError, ResourceFetchTiming};
 use servo_url::ServoUrl;
 use tokio::sync::oneshot;
 
-/// Whole parsed URL passed to the embedder. Missing fields stay absent.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ParsedUrl {
-    pub original: String,
-    pub scheme: String,
-    pub host: Option<String>,
-    pub port: Option<u16>,
-    pub path: String,
-    pub query: Option<String>,
-    pub fragment: Option<String>,
+pub use rigging_contract::{
+    DataRequest, DataResponse, DirectoryEntry, DirectoryListing, ParsedUrl, Peer, UdpBind,
+    UdpBindRequest,
+};
+
+/// Build the parsed URL the embedder receives for `url`.
+///
+/// The installed parser is the only parser. A URL it rejects is not
+/// rebuilt from Servo's own URL fields.
+pub fn parsed_url_from_servo_url(url: &ServoUrl) -> Option<ParsedUrl> {
+    let parsed = servo_url::parse_with_embedder(url.as_str())?;
+    Some(ParsedUrl {
+        original: parsed.original,
+        scheme: parsed.scheme,
+        egress: None,
+        username: None,
+        password: None,
+        host: parsed.host,
+        port: parsed.port,
+        path: parsed.path,
+        query: parsed.query,
+        fragment: parsed.fragment,
+    })
 }
 
-impl ParsedUrl {
-    /// Build the parsed URL the embedder receives for `url`.
-    ///
-    /// The installed parser is the only parser. A URL it rejects is not
-    /// rebuilt from Servo's own URL fields.
-    pub fn from_servo_url(url: &ServoUrl) -> Option<Self> {
-        let parsed = servo_url::parse_with_embedder(url.as_str())?;
-        Some(Self {
-            original: parsed.original,
-            scheme: parsed.scheme,
-            host: parsed.host,
-            port: parsed.port,
-            path: parsed.path,
-            query: parsed.query,
-            fragment: parsed.fragment,
-        })
+fn peer_to_net(peer: Peer) -> net_traits::network_peer::Peer {
+    net_traits::network_peer::Peer {
+        local_name: peer.local_name,
+        remote_name: peer.remote_name,
+        ip: peer.ip,
+        port: peer.port,
+        unix_uid: peer.unix_uid,
+        unix_gid: peer.unix_gid,
+        unix_pid: peer.unix_pid,
     }
-}
-
-pub use net_traits::network_peer::Peer;
-
-/// Request the embedder must satisfy.
-#[derive(Clone, Debug)]
-pub struct DataRequest {
-    /// Original URL spelling, kept so the current Rigging pin still compiles.
-    pub url: String,
-    /// Whole parsed URL, including an absent host and the full path.
-    pub parsed_url: ParsedUrl,
-    pub method: String,
-    pub headers: Vec<(String, Vec<u8>)>,
-    pub body: Vec<u8>,
-}
-
-/// Response the embedder returns. Redirects are one hop.
-#[derive(Clone, Debug)]
-pub struct DataResponse {
-    pub url: String,
-    pub status: u16,
-    pub headers: Vec<(String, Vec<u8>)>,
-    pub body: Vec<u8>,
-    /// Peer identity reported by the egress. Servo does not invent one.
-    pub peer: Peer,
 }
 
 /// Installed by the embedder before the first load.
@@ -99,6 +80,28 @@ pub trait Network: Send + Sync {
         Box::pin(async move {
             let _ = request;
             Err("embedder refused the WebSocket".into())
+        })
+    }
+
+    /// List a directory. The default refuses. Servo does not read the directory.
+    fn list_directory(
+        &self,
+        url: String,
+    ) -> Pin<Box<dyn Future<Output = Result<DirectoryListing, String>> + Send + '_>> {
+        Box::pin(async move {
+            let _ = url;
+            Err("embedder refused the directory listing".into())
+        })
+    }
+
+    /// Bind UDP through the embedder. The default refuses.
+    fn bind_udp(
+        &self,
+        request: UdpBindRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<UdpBind, String>> + Send + '_>> {
+        Box::pin(async move {
+            let _ = request;
+            Err("UDP is off".into())
         })
     }
 
@@ -167,7 +170,7 @@ pub async fn fetch_response(request: &Request) -> Response {
         .iter()
         .map(|(name, value)| (name.as_str().to_string(), value.as_bytes().to_vec()))
         .collect();
-    let Some(parsed_url) = ParsedUrl::from_servo_url(&request.current_url()) else {
+    let Some(parsed_url) = parsed_url_from_servo_url(&request.current_url()) else {
         return Response::network_error(NetworkError::HttpError(
             "embedder URL parser rejected the request URL".into(),
         ));
@@ -199,7 +202,7 @@ pub async fn file_response(request: &Request) -> Response {
     let Some(network) = installed() else {
         return Response::network_error(missing_hook_error());
     };
-    let Some(parsed_url) = ParsedUrl::from_servo_url(&request.current_url()) else {
+    let Some(parsed_url) = parsed_url_from_servo_url(&request.current_url()) else {
         return Response::network_error(NetworkError::ResourceLoadError(
             "embedder URL parser rejected the file URL".into(),
         ));
@@ -227,7 +230,7 @@ fn response_from_data(request: &Request, data: DataResponse) -> Response {
     *response.body.lock() = ResponseBody::Done(data.body);
     response.url_list = request.url_list.iter().map(|url| url.url()).collect();
     // Report only the peer the egress returned. Do not invent IP or localhost.
-    response.peer = data.peer;
+    response.peer = peer_to_net(data.peer);
     response
 }
 
@@ -304,7 +307,7 @@ pub async fn open_websocket(request: &Request) -> Response {
     let Some(network) = installed() else {
         return Response::network_error(missing_hook_error());
     };
-    let Some(parsed_url) = ParsedUrl::from_servo_url(&request.current_url()) else {
+    let Some(parsed_url) = parsed_url_from_servo_url(&request.current_url()) else {
         return Response::network_error(NetworkError::HttpError(
             "embedder URL parser rejected the request URL".into(),
         ));
@@ -323,6 +326,36 @@ pub async fn open_websocket(request: &Request) -> Response {
     match network.open_websocket(job).await {
         Ok(data) => response_from_data(request, data),
         Err(error) => Response::network_error(NetworkError::WebsocketConnectionFailure(error)),
+    }
+}
+
+/// Ask the embedder to list a directory. Servo does not read the directory.
+pub async fn list_directory(url: &str) -> Result<DirectoryListing, String> {
+    if !hooks_ready() {
+        return Err(missing_hook_error_text());
+    }
+    let Some(network) = installed() else {
+        return Err(missing_hook_error_text());
+    };
+    network.list_directory(url.to_string()).await
+}
+
+/// Ask the embedder to bind UDP. Refused while UDP is off.
+pub async fn bind_udp(request: UdpBindRequest) -> Result<UdpBind, String> {
+    if !udp_gate() {
+        return Err("UDP is off".into());
+    }
+    let Some(network) = installed() else {
+        return Err("embedder network is not installed".into());
+    };
+    network.bind_udp(request).await
+}
+
+fn missing_hook_error_text() -> String {
+    if !servo_url::parser_installed() {
+        "embedder URL parser is not installed".into()
+    } else {
+        "embedder network is not installed".into()
     }
 }
 
@@ -356,17 +389,18 @@ async fn file_response_for_url(url: &ServoUrl) -> Response {
     let Some(network) = installed() else {
         return Response::network_error(missing_hook_error());
     };
-    let Some(parsed_url) = ParsedUrl::from_servo_url(url) else {
+    let Some(parsed_url) = parsed_url_from_servo_url(url) else {
         return Response::network_error(NetworkError::ResourceLoadError(
             "embedder URL parser rejected the file URL".into(),
         ));
     };
     match network.read_file(parsed_url.original).await {
         Ok(data) => {
-            let mut response = Response::new(url.clone(), ResourceFetchTiming::new(
-                net_traits::ResourceTimingType::None,
-            ));
-            response.peer = data.peer;
+            let mut response = Response::new(
+                url.clone(),
+                ResourceFetchTiming::new(net_traits::ResourceTimingType::None),
+            );
+            response.peer = peer_to_net(data.peer);
             *response.body.lock() = ResponseBody::Done(data.body);
             response
         },

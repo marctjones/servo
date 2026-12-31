@@ -79,6 +79,7 @@ quick_cache = { workspace = true }
 rand = { workspace = true }
 regex = { workspace = true }
 resvg = { workspace = true }
+rigging-contract = { workspace = true }
 rustc-hash = { workspace = true }
 rustls = { workspace = true, optional = true }
 rustls-pki-types = { workspace = true }

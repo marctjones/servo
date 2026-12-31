@@ -8113,6 +8113,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rigging-contract"
+version = "0.1.0"
+source = "git+https://github.com/marctjones/rigging.git?rev=93a469b77196aed50255ff2e00b20e0c47b8d3ae#93a469b77196aed50255ff2e00b20e0c47b8d3ae"
+dependencies = [
+ "futures",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
 name = "ring"
 version = "0.17.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9794,6 +9804,7 @@ dependencies = [
  "rand 0.10.4",
  "regex",
  "resvg",
+ "rigging-contract",
  "rusqlite",
  "rustc-hash 2.1.3",
  "rustls",

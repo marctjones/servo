@@ -202,6 +202,9 @@ fn installed_hook_receives_the_parsed_url_and_reports_the_egress_peer() {
         ParsedUrl {
             original: "https://example.test:8080/path?q=1#frag".into(),
             scheme: "https".into(),
+            egress: None,
+            username: None,
+            password: None,
             host: Some("example.test".into()),
             port: Some(8080),
             path: "/path".into(),

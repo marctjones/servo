@@ -513,12 +513,14 @@ impl RTCPeerConnectionMethods<crate::DomTypeHolder> for RTCPeerConnection {
                 "WebRTC is unavailable until the embedder allows it".into(),
             )));
         }
-        // ICE and STUN would open sockets inside the media backend. Those sockets
-        // do not go through the embedder network, so the connection stays refused.
-        let _ = (cx, window, proto, config);
-        Err(Error::NotSupported(Some(
-            "WebRTC ICE sockets are unavailable until the embedder carries them".into(),
-        )))
+        if !net_traits::transport_policy::udp_allowed() {
+            return Err(Error::NotSupported(Some(
+                "WebRTC is unavailable while UDP is off".into(),
+            )));
+        }
+        // Dummy media opens no ICE socket. A backend that would open ICE still
+        // asks the embedder; GStreamer ICE stays refused until that carriage lands.
+        Ok(Self::new(cx, window, proto, config))
     }
 
     // https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-icecandidate

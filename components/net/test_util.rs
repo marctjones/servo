@@ -310,6 +310,46 @@ impl crate::network_hook::Network for TestNetwork {
     {
         Box::pin(async move { test_file_read(&url).await })
     }
+
+    fn list_directory(
+        &self,
+        url: String,
+    ) -> Pin<
+        Box<dyn Future<Output = Result<crate::network_hook::DirectoryListing, String>> + Send + '_>,
+    > {
+        Box::pin(async move { test_list_directory(&url).await })
+    }
+}
+
+pub async fn test_list_directory(
+    url: &str,
+) -> Result<crate::network_hook::DirectoryListing, String> {
+    let parsed = url::Url::parse(url).map_err(|error| error.to_string())?;
+    let path = parsed
+        .to_file_path()
+        .map_err(|_| "file URL is not a local path".to_string())?;
+    let mut reader = tokio::fs::read_dir(&path)
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut entries = Vec::new();
+    while let Some(entry) = reader
+        .next_entry()
+        .await
+        .map_err(|error| error.to_string())?
+    {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let is_dir = entry
+            .file_type()
+            .await
+            .map(|kind| kind.is_dir())
+            .unwrap_or(false);
+        entries.push(crate::network_hook::DirectoryEntry { name, is_dir });
+    }
+    entries.sort_by(|left, right| left.name.cmp(&right.name));
+    Ok(crate::network_hook::DirectoryListing {
+        path: path.display().to_string(),
+        entries,
+    })
 }
 
 pub async fn test_file_read(url: &str) -> Result<crate::network_hook::DataResponse, String> {
