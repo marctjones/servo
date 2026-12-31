@@ -50,7 +50,7 @@ impl WebViewTest {
 
     fn load_and_wait(&self, url: ServoUrl) {
         self.delegate.reset();
-        self.webview.load(url.clone().into_url());
+        self.webview.load(url.clone());
         let delegate_clone = self.delegate.clone();
         self.servo_test
             .spin(move || !delegate_clone.url_changed.get());
@@ -590,7 +590,7 @@ fn test_clear_cookies() {
 
     let webview = WebViewBuilder::new(servo_test.servo(), servo_test.rendering_context.clone())
         .delegate(delegate.clone())
-        .url(url.as_url().clone())
+        .url(url.url())
         .build();
 
     servo_test.spin(move || !delegate.url_changed.get());
@@ -635,7 +635,7 @@ fn test_get_cookie() {
     let delegate = Rc::new(WebViewDelegateImpl::default());
     let _webview = WebViewBuilder::new(servo_test.servo(), servo_test.rendering_context.clone())
         .delegate(delegate.clone())
-        .url(url.url().into_url())
+        .url(url.url())
         .build();
 
     // Wait for LoadStatus::Complete to ensure the HTTP response and Set-Cookie header are processed.
@@ -668,7 +668,7 @@ fn test_set_cookie() {
             *response.body_mut() = make_body(b"<!DOCTYPE html><p>hi</p>".to_vec());
         };
     let (server, url) = make_server(handler);
-    let page_url = url.url().into_url();
+    let page_url = url.url();
 
     let delegate = Rc::new(WebViewDelegateImpl::default());
     let delegate_clone = delegate.clone();
@@ -681,17 +681,18 @@ fn test_set_cookie() {
 
     // Set a cookie via the site data manager.
     let cookie = Cookie::build(("foo", "bar")).path("/").build();
-    servo_test
-        .servo()
-        .site_data_manager()
-        .set_cookie_for_url(page_url.clone(), cookie, None);
+    servo_test.servo().site_data_manager().set_cookie_for_url(
+        page_url.clone().into_url(),
+        cookie,
+        None,
+    );
 
     // Verify it is returned by get_cookies_for_url.
     // Don't need sync call because set and get messages are processed in order.
     let cookies = servo_test
         .servo()
         .site_data_manager()
-        .cookies_for_url(page_url.clone(), CookieSource::HTTP);
+        .cookies_for_url(page_url.clone().into_url(), CookieSource::HTTP);
     assert_eq!(cookies.len(), 1);
     assert_eq!(cookies[0].name(), "foo");
     assert_eq!(cookies[0].value(), "bar");
@@ -699,7 +700,7 @@ fn test_set_cookie() {
     // Load the page again and verify the cookie is sent in the request.
     delegate_clone.reset();
     delegate_clone.load_status_changed.set(false);
-    webview.load(page_url.into());
+    webview.load(page_url);
     let delegate_clone2 = delegate_clone.clone();
     servo_test.spin(move || !delegate_clone2.load_status_changed.get());
 
@@ -730,7 +731,7 @@ fn test_get_cookie_async() {
     let delegate = Rc::new(WebViewDelegateImpl::default());
     let _webview = WebViewBuilder::new(servo_test.servo(), servo_test.rendering_context.clone())
         .delegate(delegate.clone())
-        .url(url.url().into_url())
+        .url(url.url())
         .build();
 
     // Wait for LoadStatus::Complete to ensure the HTTP response and Set-Cookie header are processed.
@@ -746,7 +747,7 @@ fn test_get_cookie_async() {
         .servo()
         .site_data_manager()
         .cookies_for_url_async(
-            url.as_url().clone(),
+            url.url().into_url(),
             CookieSource::NonHTTP,
             move |cookies| {
                 assert!(continued_clone.get(), "callback fired synchronously");

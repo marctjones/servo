@@ -34,7 +34,6 @@ use servo_constellation_traits::{
 use servo_geometry::DeviceIndependentPixel;
 use servo_url::ServoUrl;
 use style_traits::CSSPixel;
-use url::Url;
 use webrender_api::units::{DeviceIntRect, DevicePixel, DevicePoint, DeviceSize};
 
 use crate::clipboard_delegate::{ClipboardDelegate, DefaultClipboardDelegate};
@@ -140,7 +139,7 @@ pub(crate) struct WebViewInner {
     cursor: Cursor,
 
     /// The back / forward list of this WebView.
-    back_forward_list: Vec<Url>,
+    back_forward_list: Vec<ServoUrl>,
 
     /// The current index in the back / forward list.
     back_forward_list_index: usize,
@@ -235,15 +234,15 @@ impl WebView {
                 let _ = responder.send(Some(new_webview_details));
             },
             None => {
-                let url = builder.url.unwrap_or(
-                    Url::parse("about:blank")
-                        .expect("Should always be able to parse 'about:blank'."),
-                );
+                let url = builder.url.unwrap_or_else(|| {
+                    ServoUrl::parse("about:blank")
+                        .expect("Should always be able to parse 'about:blank'.")
+                });
 
                 servo
                     .constellation_proxy()
                     .send(EmbedderToConstellationMessage::NewWebView(
-                        url.into(),
+                        url,
                         new_webview_details,
                     ));
             },
@@ -350,7 +349,10 @@ impl WebView {
 
     /// Get the URL of the currently active page in this [`WebView`]'s navigation history.
     /// Returns `None` if no page is currently loaded.
-    pub fn url(&self) -> Option<Url> {
+    ///
+    /// The returned value is the stored native URL. A standard load stays the
+    /// standard spelling. A pin the URL itself carried stays on that spelling.
+    pub fn url(&self) -> Option<ServoUrl> {
         let inner = self.inner();
         inner
             .back_forward_list
@@ -537,14 +539,14 @@ impl WebView {
     ///
     /// This pushes a new entry onto the navigation history, so the user can navigate
     /// back to the previous page.
-    pub fn load(&self, url: Url) {
+    pub fn load(&self, url: impl Into<ServoUrl>) {
         self.load_with_transport(url, RequestTransport::Tcp, None)
     }
 
     /// Load a URL with a specific transport layer.
     pub fn load_with_transport(
         &self,
-        url: Url,
+        url: impl Into<ServoUrl>,
         transport: RequestTransport,
         unix_socket_path: Option<String>,
     ) {
@@ -798,10 +800,7 @@ impl WebView {
         {
             let mut inner_mut = self.inner_mut();
             inner_mut.back_forward_list_index = new_index;
-            inner_mut.back_forward_list = new_back_forward_list
-                .into_iter()
-                .map(ServoUrl::into_url)
-                .collect();
+            inner_mut.back_forward_list = new_back_forward_list;
         }
 
         let back_forward_list = self.inner().back_forward_list.clone();
@@ -856,8 +855,8 @@ impl WebView {
             },
             EmbedderControlRequest::ContextMenu(mut context_menu_request) => {
                 // Close the old open context menu before opening another one anywhere.
-                if let Some(old_id) = self.inner().open_context_menu.replace(Some(control_id)) &&
-                    old_id.pipeline_id != control_id.pipeline_id
+                if let Some(old_id) = self.inner().open_context_menu.replace(Some(control_id))
+                    && old_id.pipeline_id != control_id.pipeline_id
                 {
                     self.delegate().hide_embedder_control(self.clone(), old_id);
                 }
@@ -1141,7 +1140,7 @@ pub struct WebViewBuilder {
     servo: Servo,
     rendering_context: Rc<dyn RenderingContext>,
     delegate: Rc<dyn WebViewDelegate>,
-    url: Option<Url>,
+    url: Option<ServoUrl>,
     transport: RequestTransport,
     unix_socket_path: Option<String>,
     hidpi_scale_factor: Scale<f32, DeviceIndependentPixel, DevicePixel>,
@@ -1194,8 +1193,8 @@ impl WebViewBuilder {
     }
 
     /// Set the initial URL to load in the [`WebView`] being created.
-    pub fn url(mut self, url: Url) -> Self {
-        self.url = Some(url);
+    pub fn url(mut self, url: impl Into<ServoUrl>) -> Self {
+        self.url = Some(url.into());
         self
     }
 

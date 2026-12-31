@@ -17,7 +17,6 @@ use servo_base::generic_channel::{GenericOneshotSender, GenericSender};
 use servo_base::id::{BrowsingContextId, WebViewId};
 use servo_geometry::{DeviceIndependentIntRect, DeviceIndependentPixel};
 use style_traits::CSSPixel;
-use url::Url;
 use webdriver::command::SetPermissionState;
 use webdriver::error::ErrorStatus;
 
@@ -95,7 +94,7 @@ pub enum WebDriverCommandMsg {
         GenericOneshotSender<Size2D<f32, DeviceIndependentPixel>>,
     ),
     /// Load a URL in the top-level browsing context with the given ID.
-    LoadUrl(WebViewId, Url),
+    LoadUrl(WebViewId, servo_url::ServoUrl),
     /// Refresh the top-level browsing context with the given ID.
     Refresh(WebViewId),
     /// Navigate the webview with the given ID to the previous page in the browsing context's history.

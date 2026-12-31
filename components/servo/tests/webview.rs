@@ -174,7 +174,7 @@ fn test_create_webview_http() {
 
     let webview = WebViewBuilder::new(servo_test.servo(), servo_test.rendering_context.clone())
         .delegate(delegate.clone())
-        .url(url.as_url().clone())
+        .url(url.url())
         .build();
 
     servo_test.spin(move || !delegate.url_changed.get());
@@ -215,7 +215,7 @@ fn test_create_webview_http_custom_host() {
 
     let webview = WebViewBuilder::new(servo_test.servo(), servo_test.rendering_context.clone())
         .delegate(delegate.clone())
-        .url(custom_url.clone().into_url())
+        .url(custom_url.clone())
         .build();
 
     servo_test.spin(move || !delegate.load_status_changed.get() || !delegate.url_changed.get());
@@ -228,7 +228,7 @@ fn test_create_webview_http_custom_host() {
 
     let url = webview.url();
     assert!(url.is_some());
-    assert_eq!(url.unwrap(), custom_url.into_url());
+    assert_eq!(url.unwrap(), custom_url);
 }
 
 #[test]
@@ -770,7 +770,8 @@ fn test_can_go_forward_and_can_go_back() {
 
     let load_webview = webview.clone();
     webview.load(page_2_url.clone());
-    servo_test.spin(move || load_webview.url() != Some(page_2_url.clone()));
+    servo_test
+        .spin(move || load_webview.url().as_ref().map(|u| u.as_str()) != Some(page_2_url.as_str()));
 
     assert!(!webview.can_go_forward());
     assert!(webview.can_go_back());
@@ -778,7 +779,8 @@ fn test_can_go_forward_and_can_go_back() {
     webview.go_back(1);
 
     let load_webview = webview.clone();
-    servo_test.spin(move || load_webview.url() != Some(page_1_url.clone()));
+    servo_test
+        .spin(move || load_webview.url().as_ref().map(|u| u.as_str()) != Some(page_1_url.as_str()));
 
     assert!(webview.can_go_forward());
     assert!(!webview.can_go_back());
@@ -889,7 +891,7 @@ fn test_webview_load_with_headers() {
 
     let webview = WebViewBuilder::new(servo_test.servo(), servo_test.rendering_context.clone())
         .delegate(delegate.clone())
-        .url(url.url().into_url())
+        .url(url.url())
         .build();
 
     {
@@ -897,7 +899,7 @@ fn test_webview_load_with_headers() {
         servo_test.spin(move || !delegate.url_changed.get());
     }
 
-    let urlrequest = UrlRequest::new(url.url().into_url()).headers(headers);
+    let urlrequest = UrlRequest::new(url.url()).headers(headers);
     webview.load_request(urlrequest);
     {
         let request_count = request_count.clone();
@@ -1099,10 +1101,15 @@ fn test_webview_clear_history() {
     let entries = Rc::new(RefCell::new(vec![]));
     struct MyDelegate {
         session_history_changed: Rc<Cell<bool>>,
-        entries: Rc<RefCell<Vec<Url>>>,
+        entries: Rc<RefCell<Vec<ServoUrl>>>,
     }
     impl WebViewDelegate for MyDelegate {
-        fn notify_history_changed(&self, _webview: WebView, entries: Vec<Url>, _current: usize) {
+        fn notify_history_changed(
+            &self,
+            _webview: WebView,
+            entries: Vec<ServoUrl>,
+            _current: usize,
+        ) {
             self.session_history_changed.set(true);
             *self.entries.borrow_mut() = entries;
         }
@@ -1124,7 +1131,7 @@ fn test_webview_clear_history() {
         servo_test.spin(move || webview.page_title() != Some("Success".into()));
     }
     let second_url =
-        Url::parse("data:text/html,<script>document.title='Success2';</script>").unwrap();
+        ServoUrl::parse("data:text/html,<script>document.title='Success2';</script>").unwrap();
     webview.load(second_url.clone());
     {
         let webview = webview.clone();
@@ -1260,31 +1267,39 @@ fn test_favicon_cleared_and_restored_on_history_traversal() {
         };
     let (server, url) = make_server(handler);
 
-    let with_icon_url = url.join("/with-icon").unwrap().into_url();
-    let without_icon_url = url.join("/without-icon").unwrap().into_url();
+    let with_icon_url = url.join("/with-icon").unwrap();
+    let without_icon_url = url.join("/without-icon").unwrap();
 
     let delegate = Rc::new(WebViewDelegateImpl::default());
     let webview = WebViewBuilder::new(servo_test.servo(), servo_test.rendering_context.clone())
         .delegate(delegate.clone())
         .url(with_icon_url.clone())
         .build();
-    servo_test
-        .spin(|| webview.favicon().is_none() || webview.url().as_ref() != Some(&with_icon_url));
+    servo_test.spin(|| {
+        webview.favicon().is_none()
+            || webview.url().as_ref().map(|u| u.as_str()) != Some(with_icon_url.as_str())
+    });
 
     // Loading the page without a favicon should clear it.
     webview.load(without_icon_url.clone());
-    servo_test
-        .spin(|| webview.favicon().is_some() || webview.url().as_ref() != Some(&without_icon_url));
+    servo_test.spin(|| {
+        webview.favicon().is_some()
+            || webview.url().as_ref().map(|u| u.as_str()) != Some(without_icon_url.as_str())
+    });
 
     // Traversing history to the previous page should load the icon again.
     webview.go_back(1);
-    servo_test
-        .spin(|| webview.favicon().is_none() || webview.url().as_ref() != Some(&with_icon_url));
+    servo_test.spin(|| {
+        webview.favicon().is_none()
+            || webview.url().as_ref().map(|u| u.as_str()) != Some(with_icon_url.as_str())
+    });
 
     // Traversing history to the next page should clear the icon again.
     webview.go_forward(1);
-    servo_test
-        .spin(|| webview.favicon().is_some() || webview.url().as_ref() != Some(&without_icon_url));
+    servo_test.spin(|| {
+        webview.favicon().is_some()
+            || webview.url().as_ref().map(|u| u.as_str()) != Some(without_icon_url.as_str())
+    });
 
     let _ = server.close();
 }
@@ -1319,7 +1334,7 @@ fn test_favicon_fallback_to_favicon_ico() {
         };
     let (server, url) = make_server(handler);
 
-    let without_icon_url = url.join("/without-icon").unwrap().into_url();
+    let without_icon_url = url.join("/without-icon").unwrap();
 
     let delegate = Rc::new(WebViewDelegateImpl::default());
     let webview = WebViewBuilder::new(servo_test.servo(), servo_test.rendering_context.clone())
@@ -1328,8 +1343,10 @@ fn test_favicon_fallback_to_favicon_ico() {
         .build();
 
     // The page has no <link rel="icon">, but /favicon.ico should be fetched as a fallback.
-    servo_test
-        .spin(|| webview.favicon().is_none() || webview.url().as_ref() != Some(&without_icon_url));
+    servo_test.spin(|| {
+        webview.favicon().is_none()
+            || webview.url().as_ref().map(|u| u.as_str()) != Some(without_icon_url.as_str())
+    });
     assert!(webview.favicon().is_some());
 
     let _ = server.close();

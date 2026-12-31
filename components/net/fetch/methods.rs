@@ -381,8 +381,7 @@ fn should_response_be_blocked_by_csp(
             .map(|mut url| {
                 match csp_request.url.scheme() {
                     "ws" | "wss" => {
-                        url.as_mut_url()
-                            .set_scheme(csp_request.url.scheme())
+                        url.set_scheme(csp_request.url.scheme())
                             .expect("failed to set URL scheme");
                     },
                     _ => {},
@@ -465,11 +464,7 @@ pub async fn main_fetch(
             "ws" => Some("wss"),
             _ => None,
         } {
-            request
-                .current_url_mut()
-                .as_mut_url()
-                .set_scheme(new_scheme)
-                .unwrap();
+            request.current_url_mut().set_scheme(new_scheme).unwrap();
         }
     } else {
         let insecure_requests_policy = request

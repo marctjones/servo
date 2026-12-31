@@ -2,10 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-use std::borrow::ToOwned;
-
 use servo_url::ServoUrl;
-use url::quirks;
 
 use crate::dom::bindings::str::USVString;
 
@@ -15,63 +12,88 @@ pub(crate) struct UrlHelper;
 #[expect(non_snake_case)]
 impl UrlHelper {
     pub(crate) fn Origin(url: &ServoUrl) -> USVString {
-        USVString(quirks::origin(url.as_url()))
+        USVString(url.origin().ascii_serialization().into_owned())
     }
     pub(crate) fn Href(url: &ServoUrl) -> USVString {
-        USVString(quirks::href(url.as_url()).to_owned())
+        USVString(url.standard_str().to_owned())
     }
     pub(crate) fn Hash(url: &ServoUrl) -> USVString {
-        USVString(quirks::hash(url.as_url()).to_owned())
+        USVString(match url.fragment() {
+            Some(fragment) if !fragment.is_empty() => format!("#{fragment}"),
+            _ => String::new(),
+        })
     }
     pub(crate) fn Host(url: &ServoUrl) -> USVString {
-        USVString(quirks::host(url.as_url()).to_owned())
+        USVString(match (url.host_str(), url.port()) {
+            (Some(host), Some(port)) => format!("{host}:{port}"),
+            (Some(host), None) => host.to_owned(),
+            _ => String::new(),
+        })
     }
     pub(crate) fn Port(url: &ServoUrl) -> USVString {
-        USVString(quirks::port(url.as_url()).to_owned())
+        USVString(url.port().map(|port| port.to_string()).unwrap_or_default())
     }
     pub(crate) fn Search(url: &ServoUrl) -> USVString {
-        USVString(quirks::search(url.as_url()).to_owned())
+        USVString(match url.query() {
+            Some(query) if !query.is_empty() => format!("?{query}"),
+            _ => String::new(),
+        })
     }
     pub(crate) fn Hostname(url: &ServoUrl) -> USVString {
-        USVString(quirks::hostname(url.as_url()).to_owned())
+        USVString(url.host_str().unwrap_or("").to_owned())
     }
     pub(crate) fn Password(url: &ServoUrl) -> USVString {
-        USVString(quirks::password(url.as_url()).to_owned())
+        USVString(url.password().unwrap_or("").to_owned())
     }
     pub(crate) fn Pathname(url: &ServoUrl) -> USVString {
-        USVString(quirks::pathname(url.as_url()).to_owned())
+        USVString(url.path().to_owned())
     }
     pub(crate) fn Protocol(url: &ServoUrl) -> USVString {
-        USVString(quirks::protocol(url.as_url()).to_owned())
+        USVString(format!("{}:", url.scheme()))
     }
     pub(crate) fn Username(url: &ServoUrl) -> USVString {
-        USVString(quirks::username(url.as_url()).to_owned())
+        USVString(url.username().to_owned())
     }
     pub(crate) fn SetHash(url: &mut ServoUrl, value: USVString) {
-        quirks::set_hash(url.as_mut_url(), &value.0)
+        let fragment = value.0.strip_prefix('#').unwrap_or(&value.0);
+        url.set_fragment(if fragment.is_empty() {
+            None
+        } else {
+            Some(fragment)
+        });
     }
     pub(crate) fn SetHost(url: &mut ServoUrl, value: USVString) {
-        let _ = quirks::set_host(url.as_mut_url(), &value.0);
+        let _ = url.set_host(Some(&value.0));
     }
     pub(crate) fn SetPort(url: &mut ServoUrl, value: USVString) {
-        let _ = quirks::set_port(url.as_mut_url(), &value.0);
+        if value.0.is_empty() {
+            let _ = url.set_port(None);
+        } else if let Ok(port) = value.0.parse() {
+            let _ = url.set_port(Some(port));
+        }
     }
     pub(crate) fn SetSearch(url: &mut ServoUrl, value: USVString) {
-        quirks::set_search(url.as_mut_url(), &value.0)
+        let query = value.0.strip_prefix('?').unwrap_or(&value.0);
+        url.set_query(if query.is_empty() { None } else { Some(query) });
     }
     pub(crate) fn SetPathname(url: &mut ServoUrl, value: USVString) {
-        quirks::set_pathname(url.as_mut_url(), &value.0)
+        url.set_path(&value.0);
     }
     pub(crate) fn SetHostname(url: &mut ServoUrl, value: USVString) {
-        let _ = quirks::set_hostname(url.as_mut_url(), &value.0);
+        let _ = url.set_host(Some(&value.0));
     }
     pub(crate) fn SetPassword(url: &mut ServoUrl, value: USVString) {
-        let _ = quirks::set_password(url.as_mut_url(), &value.0);
+        let _ = url.set_password(if value.0.is_empty() {
+            None
+        } else {
+            Some(&value.0)
+        });
     }
     pub(crate) fn SetProtocol(url: &mut ServoUrl, value: USVString) {
-        let _ = quirks::set_protocol(url.as_mut_url(), &value.0);
+        let scheme = value.0.strip_suffix(':').unwrap_or(&value.0);
+        let _ = url.set_scheme(scheme);
     }
     pub(crate) fn SetUsername(url: &mut ServoUrl, value: USVString) {
-        let _ = quirks::set_username(url.as_mut_url(), &value.0);
+        let _ = url.set_username(&value.0);
     }
 }

@@ -104,10 +104,6 @@ pub use servo_geometry::{
 #[doc(hidden)]
 pub use servo_tracing;
 pub use servo_url::ServoUrl;
-pub use servo_url::{
-    ExtendedUrl, ExtendedUrlParser, install_extended_url_parser, parse_with_embedder,
-    parser_installed,
-};
 pub use style::Zero;
 pub use style_traits::CSSPixel;
 pub use webrender_api::units::{

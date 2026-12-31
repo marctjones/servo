@@ -28,24 +28,9 @@ pub use rigging_contract::{
     UdpBindRequest,
 };
 
-/// Build the parsed URL the embedder receives for `url`.
-///
-/// The installed parser is the only parser. A URL it rejects is not
-/// rebuilt from Servo's own URL fields.
+/// Copy the parsed URL Servo stored, including a pin, userinfo, and an absent host.
 pub fn parsed_url_from_servo_url(url: &ServoUrl) -> Option<ParsedUrl> {
-    let parsed = servo_url::parse_with_embedder(url.as_str())?;
-    Some(ParsedUrl {
-        original: parsed.original,
-        scheme: parsed.scheme,
-        egress: None,
-        username: None,
-        password: None,
-        host: parsed.host,
-        port: parsed.port,
-        path: parsed.path,
-        query: parsed.query,
-        fragment: parsed.fragment,
-    })
+    Some(url.parsed().clone())
 }
 
 fn peer_to_net(peer: Peer) -> net_traits::network_peer::Peer {
@@ -140,17 +125,13 @@ pub fn installed() -> Option<Arc<dyn Network>> {
     NETWORK.get().cloned()
 }
 
-/// Whether the embedder parser and network are both installed.
+/// Whether the embedder network is installed.
 pub fn hooks_ready() -> bool {
-    installed().is_some() && servo_url::parser_installed()
+    installed().is_some()
 }
 
 fn missing_hook_error() -> NetworkError {
-    if !servo_url::parser_installed() {
-        NetworkError::HttpError("embedder URL parser is not installed".into())
-    } else {
-        NetworkError::HttpError("embedder network is not installed".into())
-    }
+    NetworkError::HttpError("embedder network is not installed".into())
 }
 
 /// Ask the embedder for one HTTP hop and turn the bytes into a Servo response.
@@ -352,11 +333,7 @@ pub async fn bind_udp(request: UdpBindRequest) -> Result<UdpBind, String> {
 }
 
 fn missing_hook_error_text() -> String {
-    if !servo_url::parser_installed() {
-        "embedder URL parser is not installed".into()
-    } else {
-        "embedder network is not installed".into()
-    }
+    "embedder network is not installed".into()
 }
 
 /// Read a local path through the embedder. Servo does not open the path.

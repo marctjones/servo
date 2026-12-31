@@ -660,9 +660,9 @@ impl ResourceChannelManager {
                 })
             },
             // Ignore these messages as they are only sent on very specific channels.
-            CoreResourceMsg::CollectMemoryReport(_) |
-            CoreResourceMsg::RevokeTokenForFile(..) |
-            CoreResourceMsg::RefreshTokenForFile(..) => {},
+            CoreResourceMsg::CollectMemoryReport(_)
+            | CoreResourceMsg::RevokeTokenForFile(..)
+            | CoreResourceMsg::RefreshTokenForFile(..) => {},
         }
         true
     }
@@ -919,7 +919,6 @@ impl CoreResourceManager {
             };
             request
                 .url
-                .as_mut_url()
                 .set_scheme(scheme)
                 .unwrap_or_else(|_| panic!("Can't set scheme to {scheme}"));
 

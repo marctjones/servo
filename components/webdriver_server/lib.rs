@@ -141,12 +141,7 @@ pub fn start_server(
     default_preferences: Preferences,
 ) {
     // WebDriver has no embedder network hook. Do not bind a TCP listener.
-    let _ = (
-        port,
-        embedder_sender,
-        event_loop_waker,
-        default_preferences,
-    );
+    let _ = (port, embedder_sender, event_loop_waker, default_preferences);
     error!("WebDriver TCP listen refused: the embedder network does not own this socket");
 }
 
@@ -723,7 +718,6 @@ impl Handler {
         // Step 3. If URL is not an absolute URL or is not an absolute URL with fragment
         // or not a local scheme, return error with error code invalid argument.
         let url = ServoUrl::parse(&parameters.url)
-            .map(|url| url.into_url())
             .map_err(|_| WebDriverError::new(ErrorStatus::InvalidArgument, "Invalid URL"))?;
 
         // Step 4. Handle any user prompt.
@@ -764,9 +758,9 @@ impl Handler {
             WebDriverLoadStatus::NavigationStart => {
                 self.navigating_webviews.insert(message.webview_id);
             },
-            WebDriverLoadStatus::NavigationStop |
-            WebDriverLoadStatus::Complete |
-            WebDriverLoadStatus::Blocked => {
+            WebDriverLoadStatus::NavigationStop
+            | WebDriverLoadStatus::Complete
+            | WebDriverLoadStatus::Blocked => {
                 self.navigating_webviews.remove(&message.webview_id);
             },
         }
@@ -1886,8 +1880,8 @@ impl Handler {
         // Step 6. cookie expiry time is not an integer type,
         // or it less than 0 or greater than the maximum safe integer,
         // return error with error code invalid argument.
-        if let Some(ref expiry) = params.expiry &&
-            expiry.0 > MAXIMUM_SAFE_INTEGER
+        if let Some(ref expiry) = params.expiry
+            && expiry.0 > MAXIMUM_SAFE_INTEGER
         {
             return Err(WebDriverError::new(
                 ErrorStatus::InvalidArgument,
@@ -2714,11 +2708,11 @@ impl WebDriverHandler<ServoExtensionRoute> for Handler {
         // Unless we are trying to create/delete a new session, check status, or shutdown Servo,
         // we need to ensure that a session has previously been created.
         match msg.command {
-            WebDriverCommand::NewSession(_) |
-            WebDriverCommand::Status |
-            WebDriverCommand::DeleteSession |
-            WebDriverCommand::Extension(ServoExtensionCommand::Shutdown) |
-            WebDriverCommand::Extension(ServoExtensionCommand::ResetAllCookies) => {},
+            WebDriverCommand::NewSession(_)
+            | WebDriverCommand::Status
+            | WebDriverCommand::DeleteSession
+            | WebDriverCommand::Extension(ServoExtensionCommand::Shutdown)
+            | WebDriverCommand::Extension(ServoExtensionCommand::ResetAllCookies) => {},
             _ => {
                 self.session()?;
                 // Step 6.4: wait for navigation to complete before running the command.

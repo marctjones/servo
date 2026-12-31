@@ -24,7 +24,7 @@ use net_traits::response::Response;
 use parking_lot::RwLock;
 use rustc_hash::FxHashMap;
 use servo_base::id::TEST_WEBVIEW_ID;
-use servo_url::{ExtendedUrl, ExtendedUrlParser, ServoUrl};
+use servo_url::ServoUrl;
 use tokio::sync::Mutex as TokioMutex;
 
 struct Collector {
@@ -40,28 +40,6 @@ impl FetchTaskTarget for Collector {
     }
     fn process_csp_violations(&mut self, _: &Request, _: Vec<csp::Violation>) {}
     fn process_response_length_hint(&mut self, _: &Request, _: usize) {}
-}
-
-struct Parser;
-
-impl ExtendedUrlParser for Parser {
-    fn parse(&self, input: &str) -> Option<ExtendedUrl> {
-        let url = url::Url::parse(input).ok()?;
-        Some(ExtendedUrl {
-            original: input.to_string(),
-            scheme: url.scheme().to_string(),
-            host: url.host_str().map(str::to_string),
-            port: url.port(),
-            path: url.path().to_string(),
-            query: url.query().map(str::to_string),
-            fragment: url.fragment().map(str::to_string),
-        })
-    }
-
-    fn join(&self, base: &str, input: &str) -> Option<ExtendedUrl> {
-        let base = url::Url::parse(base).ok()?;
-        self.parse(base.join(input).ok()?.as_str())
-    }
 }
 
 struct RecordingNetwork {
@@ -165,7 +143,6 @@ fn fetch(request: Request) -> Response {
 
 #[test]
 fn installed_hook_receives_the_parsed_url_and_reports_the_egress_peer() {
-    servo_url::install_extended_url_parser(Arc::new(Parser)).unwrap();
     let network = Arc::new(RecordingNetwork {
         seen: Mutex::new(Vec::new()),
     });

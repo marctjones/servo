@@ -2050,7 +2050,7 @@ fn test_security_info_for_https_connection() {
         };
 
     let (server, mut url) = make_ssl_server(handler);
-    url.as_mut_url().set_scheme("https").unwrap();
+    url.set_scheme("https").unwrap();
 
     let (devtools_sender, devtools_receiver) = unbounded();
 

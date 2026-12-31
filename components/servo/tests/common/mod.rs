@@ -34,6 +34,7 @@ impl ServoTest {
     where
         F: FnOnce(ServoBuilder) -> ServoBuilder,
     {
+        net::test_util::install_test_embedder();
         let rendering_context = Rc::new(
             SoftwareRenderingContext::new(PhysicalSize {
                 width: 500,
@@ -139,7 +140,7 @@ impl WebViewDelegateImpl {
 }
 
 impl WebViewDelegate for WebViewDelegateImpl {
-    fn notify_url_changed(&self, _webview: servo::WebView, _url: url::Url) {
+    fn notify_url_changed(&self, _webview: servo::WebView, _url: servo::ServoUrl) {
         self.url_changed.set(true);
     }
 

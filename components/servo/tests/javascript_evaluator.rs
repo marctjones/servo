@@ -121,9 +121,9 @@ fn runs_in_csp_restricted() {
     let delegate = Rc::new(WebViewDelegateImpl::default());
     let webview = WebViewBuilder::new(servo_test.servo(), servo_test.rendering_context.clone())
         .delegate(delegate.clone())
-        .url(url.url().into_url())
+        .url(url.url())
         .build();
-    servo_test.spin(|| webview.url() != Some(url.url().into_url()));
+    servo_test.spin(|| webview.url().as_ref().map(|u| u.as_str()) != Some(url.url().as_str()));
     server.close();
 
     let result = evaluate_javascript(&servo_test, webview.clone(), "document.readyState");

@@ -87,7 +87,6 @@ fn fetch(request: Request) -> Response {
 #[test]
 fn http_load_fails_when_embedder_hooks_are_absent() {
     assert!(net::network_hook::installed().is_none());
-    assert!(!servo_url::parser_installed());
 
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();

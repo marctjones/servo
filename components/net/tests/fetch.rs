@@ -330,8 +330,8 @@ fn test_cors_preflight_fetch() {
     let handler =
         move |request: HyperRequest<Incoming>,
               response: &mut HyperResponse<BoxBody<Bytes, hyper::Error>>| {
-            if request.method() == Method::OPTIONS &&
-                state.clone().fetch_add(1, Ordering::SeqCst) == 0
+            if request.method() == Method::OPTIONS
+                && state.clone().fetch_add(1, Ordering::SeqCst) == 0
             {
                 assert!(
                     request
@@ -402,8 +402,8 @@ fn test_cors_preflight_cache_fetch() {
     let handler =
         move |request: HyperRequest<Incoming>,
               response: &mut HyperResponse<BoxBody<Bytes, hyper::Error>>| {
-            if request.method() == Method::OPTIONS &&
-                state.clone().fetch_add(1, Ordering::SeqCst) == 0
+            if request.method() == Method::OPTIONS
+                && state.clone().fetch_add(1, Ordering::SeqCst) == 0
             {
                 assert!(
                     request
@@ -477,8 +477,8 @@ fn test_cors_preflight_fetch_network_error() {
     let handler =
         move |request: HyperRequest<Incoming>,
               response: &mut HyperResponse<BoxBody<Bytes, hyper::Error>>| {
-            if request.method() == Method::OPTIONS &&
-                state.clone().fetch_add(1, Ordering::SeqCst) == 0
+            if request.method() == Method::OPTIONS
+                && state.clone().fetch_add(1, Ordering::SeqCst) == 0
             {
                 assert!(
                     request
@@ -835,7 +835,7 @@ fn test_load_adds_host_to_hsts_list_when_url_is_https() {
         };
 
     let (server, mut url) = make_ssl_server(handler);
-    url.as_mut_url().set_scheme("https").unwrap();
+    url.set_scheme("https").unwrap();
 
     let embedder_proxy = create_generic_embedder_proxy();
 
@@ -903,7 +903,7 @@ fn test_fetch_self_signed() {
         };
 
     let (server, mut url) = make_ssl_server(handler);
-    url.as_mut_url().set_scheme("https").unwrap();
+    url.set_scheme("https").unwrap();
 
     let embedder_proxy = create_generic_embedder_proxy();
 
@@ -1351,10 +1351,7 @@ fn test_response_cache_status_is_validated() {
 
     // Revalidation stays with the embedder. Servo does not serve the stored body.
     let revalidated_response = fetch_with_context(request, &mut context);
-    assert!(matches!(
-        revalidated_response.cache_state,
-        CacheState::None
-    ));
+    assert!(matches!(revalidated_response.cache_state, CacheState::None));
     assert!(!revalidated_response.is_network_error());
 
     let _ = server.close();

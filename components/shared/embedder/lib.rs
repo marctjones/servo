@@ -1222,7 +1222,7 @@ pub struct UrlRequest {
 }
 
 impl UrlRequest {
-    pub fn new(url: Url) -> Self {
+    pub fn new(url: impl Into<ServoUrl>) -> Self {
         UrlRequest {
             url: url.into(),
             headers: HeaderMap::new(),

@@ -103,7 +103,7 @@ fn test_navigate_creates_new_accessibility_update() {
     assert_eq!(text_node.value().as_deref(), Some("page 1"));
 
     webview.load(page_2_url.clone());
-    servo_test.spin(|| webview.url() != Some(page_2_url.clone()));
+    servo_test.spin(|| webview.url().as_ref().map(|u| u.as_str()) != Some(page_2_url.as_str()));
 
     update_tree_after_min_updates(&servo_test, &delegate, &mut tree, 2);
 
@@ -136,7 +136,7 @@ fn test_accessibility_after_navigate_and_back() {
 
     let url_2 = Url::parse("data:text/html,<!DOCTYPE html> page 2").unwrap();
     webview.load(url_2.clone());
-    servo_test.spin(|| webview.url() != Some(url_2.clone()));
+    servo_test.spin(|| webview.url().as_ref().map(|u| u.as_str()) != Some(url_2.as_str()));
 
     update_tree_after_min_updates(&servo_test, &delegate, &mut tree, 3);
 
@@ -150,7 +150,7 @@ fn test_accessibility_after_navigate_and_back() {
     assert_eq!(text_node.value().as_deref(), Some("page 2"));
 
     webview.go_back(1);
-    servo_test.spin(|| webview.url() != Some(Url::parse(url_1).unwrap()));
+    servo_test.spin(|| webview.url().as_ref().map(|u| u.as_str()) != Some(url_1));
 
     update_tree_after_min_updates(&servo_test, &delegate, &mut tree, 3);
 
@@ -1831,10 +1831,10 @@ fn assert_rect_eq(actual: Rect, expected: Rect) {
     // Bounds are converted from `Au`, which has a resolution of 1/60th of a CSS pixel.
     const EPSILON: f64 = 0.05;
     assert!(
-        (actual.x0 - expected.x0).abs() < EPSILON &&
-            (actual.y0 - expected.y0).abs() < EPSILON &&
-            (actual.x1 - expected.x1).abs() < EPSILON &&
-            (actual.y1 - expected.y1).abs() < EPSILON,
+        (actual.x0 - expected.x0).abs() < EPSILON
+            && (actual.y0 - expected.y0).abs() < EPSILON
+            && (actual.x1 - expected.x1).abs() < EPSILON
+            && (actual.y1 - expected.y1).abs() < EPSILON,
         "expected bounds {expected:?} but got {actual:?}"
     );
 }

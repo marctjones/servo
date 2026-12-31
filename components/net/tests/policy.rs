@@ -34,7 +34,7 @@ use net_traits::response::{Response, ResponseBody};
 use parking_lot::RwLock;
 use rustc_hash::FxHashMap;
 use servo_base::id::TEST_WEBVIEW_ID;
-use servo_url::{ExtendedUrl, ExtendedUrlParser, ServoUrl};
+use servo_url::ServoUrl;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
 use tokio::sync::Mutex as TokioMutex;
@@ -72,23 +72,6 @@ impl FetchTaskTarget for Collector {
     fn process_response_length_hint(&mut self, _: &Request, _: usize) {}
 }
 
-struct PolicyParser;
-
-impl ExtendedUrlParser for PolicyParser {
-    fn parse(&self, input: &str) -> Option<ExtendedUrl> {
-        parse_policy_url(input)
-    }
-
-    fn join(&self, base: &str, input: &str) -> Option<ExtendedUrl> {
-        if input.contains("://") || input.contains("::") {
-            return self.parse(input);
-        }
-        let base = ordinary_url(base).ok()?;
-        let joined = url::Url::parse(&base).ok()?.join(input).ok()?;
-        self.parse(joined.as_str())
-    }
-}
-
 struct PolicyNetwork;
 
 impl Network for PolicyNetwork {
@@ -112,44 +95,6 @@ impl Network for PolicyNetwork {
             test_file_read(&url).await
         })
     }
-}
-
-fn parse_policy_url(input: &str) -> Option<ExtendedUrl> {
-    if let Some((scheme, transport, rest)) = split_extended(input) {
-        if transport == "unix" {
-            let (socket, path) = split_unix(rest)?;
-            return Some(ExtendedUrl {
-                original: input.to_string(),
-                scheme: scheme.to_string(),
-                host: None,
-                port: None,
-                path: format!("{socket}{path}"),
-                query: None,
-                fragment: None,
-            });
-        }
-        let ordinary = format!("{scheme}://{rest}");
-        let url = url::Url::parse(&ordinary).ok()?;
-        return Some(ExtendedUrl {
-            original: input.to_string(),
-            scheme: scheme.to_string(),
-            host: url.host_str().map(str::to_string),
-            port: url.port(),
-            path: url.path().to_string(),
-            query: url.query().map(str::to_string),
-            fragment: url.fragment().map(str::to_string),
-        });
-    }
-    let url = url::Url::parse(input).ok()?;
-    Some(ExtendedUrl {
-        original: input.to_string(),
-        scheme: url.scheme().to_string(),
-        host: url.host_str().map(str::to_string),
-        port: url.port(),
-        path: url.path().to_string(),
-        query: url.query().map(str::to_string),
-        fragment: url.fragment().map(str::to_string),
-    })
 }
 
 fn split_extended(input: &str) -> Option<(&str, &str, &str)> {
@@ -264,7 +209,6 @@ async fn unix_fetch(original: &str) -> Result<DataResponse, String> {
 
 fn install_policy_embedder() {
     INSTALL.call_once(|| {
-        servo_url::install_extended_url_parser(Arc::new(PolicyParser)).unwrap();
         network_hook::install(Arc::new(PolicyNetwork)).unwrap();
     });
 }
@@ -373,12 +317,12 @@ fn tcp_on_loads_http_and_https() {
     assert_eq!(last_egress(), Some("tcp"));
     server.close();
 
-    let ssl_handler = |_: HyperRequest<Incoming>,
-                       response: &mut HyperResponse<BoxBody<Bytes, hyper::Error>>| {
-        *response.body_mut() = make_body(b"tls-ok".to_vec());
-    };
+    let ssl_handler =
+        |_: HyperRequest<Incoming>, response: &mut HyperResponse<BoxBody<Bytes, hyper::Error>>| {
+            *response.body_mut() = make_body(b"tls-ok".to_vec());
+        };
     let (ssl, mut ssl_url) = make_ssl_server(ssl_handler);
-    ssl_url.as_mut_url().set_scheme("https").unwrap();
+    ssl_url.set_scheme("https").unwrap();
     let mut ssl_context = fetch_context(false);
     for certificate in ssl.certificates.as_ref().unwrap() {
         ssl_context.state.override_manager.add_override(certificate);
@@ -427,12 +371,12 @@ fn tcp_off_fails_ordinary_http_unless_tor_carries_it() {
     assert_eq!(last_egress(), Some("tor"));
     server.close();
 
-    let ssl_handler = |_: HyperRequest<Incoming>,
-                       response: &mut HyperResponse<BoxBody<Bytes, hyper::Error>>| {
-        *response.body_mut() = make_body(b"tor-tls".to_vec());
-    };
+    let ssl_handler =
+        |_: HyperRequest<Incoming>, response: &mut HyperResponse<BoxBody<Bytes, hyper::Error>>| {
+            *response.body_mut() = make_body(b"tor-tls".to_vec());
+        };
     let (ssl, mut ssl_url) = make_ssl_server(ssl_handler);
-    ssl_url.as_mut_url().set_scheme("https").unwrap();
+    ssl_url.set_scheme("https").unwrap();
     let mut ssl_context = fetch_context(false);
     for certificate in ssl.certificates.as_ref().unwrap() {
         ssl_context.state.override_manager.add_override(certificate);
@@ -471,10 +415,7 @@ fn unix_and_file_load_when_tcp_is_off() {
     install_policy_embedder();
     set_policy(false, true, false, true);
 
-    let socket = std::env::temp_dir().join(format!(
-        "servo-policy-{}.sock",
-        std::process::id()
-    ));
+    let socket = std::env::temp_dir().join(format!("servo-policy-{}.sock", std::process::id()));
     let _ = std::fs::remove_file(&socket);
     let listener = UnixListener::bind(&socket).unwrap();
     std::thread::spawn(move || {

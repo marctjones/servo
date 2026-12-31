@@ -89,3 +89,60 @@ fn test_file_urls_are_potentially_trustworthy() {
 
     assert!(url.origin().is_potentially_trustworthy())
 }
+
+#[test]
+fn native_extended_urls_store_without_a_carrier() {
+    for input in [
+        "http::tcp//127.0.0.1:8765/page-a.html",
+        "https::tor//example.com/",
+        "https+tor://example.com/",
+        "file:///tmp/page.html",
+        "http::unix///tmp/app.sock/api",
+        "http::pipe///tmp/rigging-pipe/api",
+    ] {
+        let url = ServoUrl::parse(input).unwrap();
+        assert!(
+            !url.as_str().contains("extended.rigging.invalid"),
+            "{input} stored {}",
+            url.as_str()
+        );
+        assert!(!url.as_str().is_empty());
+    }
+
+    let pinned = ServoUrl::parse("https::tor//example.com/").unwrap();
+    assert_eq!(pinned.as_str(), "https::tor//example.com/");
+    assert_eq!(pinned.scheme(), "https");
+    assert_eq!(pinned.parsed().egress.as_deref(), Some("tor"));
+    assert_eq!(
+        pinned.as_url().map(|url| url.as_str()),
+        Some("https://example.com/")
+    );
+
+    let alias = ServoUrl::parse("https+tor://example.com/").unwrap();
+    assert_eq!(alias.as_str(), "https::tor//example.com/");
+    assert_eq!(alias.scheme(), "https");
+    assert_eq!(alias.parsed().egress.as_deref(), Some("tor"));
+
+    let standard = ServoUrl::parse("https://example.com/").unwrap();
+    assert_eq!(standard.as_str(), "https://example.com/");
+    assert_eq!(standard.parsed().egress, None);
+
+    let blank = ServoUrl::parse("about:blank").unwrap();
+    assert_eq!(blank.as_str(), "about:blank");
+}
+
+#[test]
+fn relative_join_keeps_or_omits_a_stored_pin() {
+    let pinned = ServoUrl::parse("http::tcp//127.0.0.1:8765/page-a.html").unwrap();
+    let joined = pinned.join("page-b.html").unwrap();
+    assert_eq!(joined.as_str(), "http::tcp//127.0.0.1:8765/page-b.html");
+
+    let standard = ServoUrl::parse("https://example.com/dir/page").unwrap();
+    let relative = standard.join("page-b.html").unwrap();
+    assert_eq!(relative.as_str(), "https://example.com/dir/page-b.html");
+    assert_eq!(relative.parsed().egress, None);
+
+    let mut fragment = ServoUrl::parse("https::tor//example.com/path").unwrap();
+    fragment.set_fragment(Some("top"));
+    assert_eq!(fragment.as_str(), "https::tor//example.com/path#top");
+}

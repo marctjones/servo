@@ -65,7 +65,7 @@ loaded = false;
     let delegate = Rc::new(WebViewDelegateImpl::default());
     let webview = WebViewBuilder::new(servo_test.servo(), servo_test.rendering_context.clone())
         .delegate(delegate.clone())
-        .url(url.url().into_url())
+        .url(url.url())
         .build();
     servo_test.spin(|| !delegate.load_status_changed.get());
 

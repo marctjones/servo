@@ -69,12 +69,7 @@ impl URL {
     }
 
     pub(crate) fn query_pairs(&self) -> Vec<(String, String)> {
-        self.url
-            .borrow()
-            .as_url()
-            .query_pairs()
-            .into_owned()
-            .collect()
+        self.url.borrow().query_pairs()
     }
 
     pub(crate) fn origin(&self) -> ImmutableOrigin {
@@ -85,12 +80,9 @@ impl URL {
         let mut url = self.url.borrow_mut();
 
         if pairs.is_empty() {
-            url.as_mut_url().set_query(None);
+            url.set_query(None);
         } else {
-            url.as_mut_url()
-                .query_pairs_mut()
-                .clear()
-                .extend_pairs(pairs);
+            url.set_query_pairs(pairs.iter().cloned());
         }
     }
 
@@ -210,9 +202,9 @@ impl URLMethods<crate::DomTypeHolder> for URL {
         // this method call does nothing. User agents may display a message on the error console.
         let origin = global.origin().immutable().clone();
 
-        if let Ok(url) = ServoUrl::parse(&url.str()) &&
-            url.fragment().is_none() &&
-            let Ok(id) = parse_blob_url(&url)
+        if let Ok(url) = ServoUrl::parse(&url.str())
+            && url.fragment().is_none()
+            && let Ok(id) = parse_blob_url(&url)
         {
             let resource_threads = global.resource_threads();
             let (tx, rx) = generic_channel::channel(global.time_profiler_chan().clone()).unwrap();

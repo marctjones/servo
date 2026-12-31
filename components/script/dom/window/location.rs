@@ -442,7 +442,7 @@ impl LocationMethods<crate::DomTypeHolder> for Location {
 
             // Step 5: Basic URL parse the given value, with copyURL as url and host state
             // as state override.
-            let _ = copy_url.as_mut_url().set_host(Some(&value.0));
+            let _ = copy_url.set_host(Some(&value.0));
 
             Ok(Some(copy_url))
         })
@@ -468,7 +468,7 @@ impl LocationMethods<crate::DomTypeHolder> for Location {
 
             // Step 5: Basic URL parse the given value, with copyURL as url and hostname
             // state as state override.
-            let _ = copy_url.as_mut_url().set_host(Some(&value.0));
+            let _ = copy_url.set_host(Some(&value.0));
 
             Ok(Some(copy_url))
         })
@@ -514,7 +514,7 @@ impl LocationMethods<crate::DomTypeHolder> for Location {
             // Step 5: Set copyURL's path to the empty list.
             // Step 6: Basic URL parse the given value, with copyURL as url and path
             // start state as state override.
-            copy_url.as_mut_url().set_path(&value.0);
+            copy_url.set_path(&value.0);
 
             Ok(Some(copy_url))
         })
@@ -530,9 +530,9 @@ impl LocationMethods<crate::DomTypeHolder> for Location {
         self.setter_common(cx, |mut copy_url| {
             // Step 4: If copyURL cannot have a username/password/port, then return.
             // https://url.spec.whatwg.org/#cannot-have-a-username-password-port
-            if copy_url.host().is_none() ||
-                copy_url.cannot_be_a_base() ||
-                copy_url.scheme() == "file"
+            if copy_url.host().is_none()
+                || copy_url.cannot_be_a_base()
+                || copy_url.scheme() == "file"
             {
                 return Ok(None);
             }
@@ -541,7 +541,11 @@ impl LocationMethods<crate::DomTypeHolder> for Location {
             // port to null.
             // Step 6: Otherwise, basic URL parse the given value, with copyURL as url
             // and port state as state override.
-            let _ = url::quirks::set_port(copy_url.as_mut_url(), &value.0);
+            if value.0.is_empty() {
+                let _ = copy_url.set_port(None);
+            } else if let Ok(port) = value.0.parse() {
+                let _ = copy_url.set_port(Some(port));
+            }
 
             Ok(Some(copy_url))
         })
@@ -563,7 +567,7 @@ impl LocationMethods<crate::DomTypeHolder> for Location {
                 None => &value.0,
             };
 
-            if copy_url.as_mut_url().set_scheme(scheme).is_err() {
+            if copy_url.set_scheme(scheme).is_err() {
                 // Step 5: If possibleFailure is failure, then throw a "SyntaxError" DOMException.
                 return Err(Error::Syntax(
                     "Couldn't parse URL scheme".to_string().into(),
@@ -571,8 +575,8 @@ impl LocationMethods<crate::DomTypeHolder> for Location {
             }
 
             // Step 6: If copyURL's scheme is not an HTTP(S) scheme, then terminate these steps.
-            if !copy_url.scheme().eq_ignore_ascii_case("http") &&
-                !copy_url.scheme().eq_ignore_ascii_case("https")
+            if !copy_url.scheme().eq_ignore_ascii_case("http")
+                && !copy_url.scheme().eq_ignore_ascii_case("https")
             {
                 return Ok(None);
             }
@@ -596,7 +600,7 @@ impl LocationMethods<crate::DomTypeHolder> for Location {
             //   3. Basic URL parse input, with copyURL as url and query state as state
             //      override, and the relevant Document's document's character encoding as
             //      encoding override.
-            copy_url.as_mut_url().set_query(match value.0.as_str() {
+            copy_url.set_query(match value.0.as_str() {
                 "" => None,
                 _ if value.0.starts_with('?') => Some(&value.0[1..]),
                 _ => Some(&value.0),

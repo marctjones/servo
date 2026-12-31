@@ -35,7 +35,6 @@ use servo_constellation_traits::{
     TargetSnapshotParams,
 };
 use servo_url::{ImmutableOrigin, MutableOrigin, ServoUrl};
-use url::Position;
 
 use crate::dom::bindings::codegen::Bindings::HTMLIFrameElementBinding::HTMLIFrameElementMethods;
 use crate::dom::bindings::codegen::Bindings::WindowBinding::WindowMethods;
@@ -312,8 +311,8 @@ pub(crate) fn determine_the_origin(
     }
 
     // Step 4. If url matches about:blank and sourceOrigin is non-null, then return sourceOrigin.
-    if url.as_str() == "about:blank" &&
-        let Some(source_origin) = source_origin
+    if url.as_str() == "about:blank"
+        && let Some(source_origin) = source_origin
     {
         return source_origin;
     }
@@ -403,9 +402,9 @@ pub(crate) fn navigate(
     // Step 4 and 5
     let pipeline_id = window.pipeline_id();
     let window_proxy = window.window_proxy();
-    if let Some(active) = window_proxy.currently_active() &&
-        pipeline_id == active &&
-        document.is_prompting_or_unloading()
+    if let Some(active) = window_proxy.currently_active()
+        && pipeline_id == active
+        && document.is_prompting_or_unloading()
     {
         return;
     }
@@ -450,8 +449,7 @@ pub(crate) fn navigate(
     // > response is null;
     if !force_reload
         // > url equals navigable's active session history entry's URL with exclude fragments set to true; and
-        && load_data.url.as_url()[..Position::AfterQuery] ==
-            document.url().as_url()[..Position::AfterQuery]
+        && load_data.url.is_equal_excluding_fragments(&document.url())
         // > url's fragment is non-null,
         && load_data.url.fragment().is_some()
     {

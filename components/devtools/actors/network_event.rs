@@ -600,7 +600,7 @@ impl NetworkEventActor {
     fn request_fields(&self) -> Option<RequestFields> {
         let request = self.request.borrow();
         let request = request.as_ref()?;
-        let url = request.request.url.as_url();
+        let url = &request.request.url;
         let cookies = get_cookies_from_headers(&request.request.headers, &request.request.url);
 
         Some(RequestFields {

@@ -18,6 +18,7 @@ use paint_api::rendering_context::RenderingContext;
 use servo_base::generic_channel::{GenericCallback, GenericSender, SendError};
 use servo_base::id::PipelineId;
 use servo_constellation_traits::EmbedderToConstellationMessage;
+use servo_url::ServoUrl;
 use tokio::sync::mpsc::UnboundedSender as TokioSender;
 use tokio::sync::oneshot::Sender;
 use url::Url;
@@ -326,8 +327,8 @@ impl InterceptedWebResourceLoad {
 
 impl Drop for InterceptedWebResourceLoad {
     fn drop(&mut self) {
-        if !self.finished &&
-            let Err(error) = self
+        if !self.finished
+            && let Err(error) = self
                 .response_sender
                 .send(WebResourceResponseMsg::FinishLoad)
         {
@@ -937,7 +938,7 @@ pub trait WebViewDelegate {
     }
     /// The URL of the currently loaded page in this [`WebView`] has changed. The new
     /// URL can accessed via [`WebView::url`].
-    fn notify_url_changed(&self, _webview: WebView, _url: Url) {}
+    fn notify_url_changed(&self, _webview: WebView, _url: ServoUrl) {}
     /// The page title of the currently loaded page in this [`WebView`] has changed. The new
     /// title can accessed via [`WebView::page_title`].
     fn notify_page_title_changed(&self, _webview: WebView, _title: Option<String>) {}
@@ -961,9 +962,9 @@ pub trait WebViewDelegate {
     /// Notify the embedder that it needs to present a new frame.
     fn notify_new_frame_ready(&self, _webview: WebView) {}
     /// The navigation history of this [`WebView`] has changed. The navigation history is represented
-    /// as a `Vec<Url>` and `_current` denotes the current index in the history. New navigations,
+    /// as a `Vec<ServoUrl>` and `_current` denotes the current index in the history. New navigations,
     /// back navigation, and forward navigation modify this index.
-    fn notify_history_changed(&self, _webview: WebView, _entries: Vec<Url>, _current: usize) {}
+    fn notify_history_changed(&self, _webview: WebView, _entries: Vec<ServoUrl>, _current: usize) {}
     /// A history traversal operation is complete.
     fn notify_traversal_complete(&self, _webview: WebView, _traversal_id: TraversalId) {}
     /// Page content has closed this [`WebView`] via `window.close()`. It's the embedder's

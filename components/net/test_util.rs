@@ -255,41 +255,13 @@ pub fn make_body(bytes: Vec<u8>) -> BoxBody<Bytes, hyper::Error> {
         .boxed()
 }
 
-/// Install a parser and a test network so existing net tests can load.
+/// Install a test network so existing net tests can load.
 /// Production Servo does not install this network.
 pub fn install_test_embedder() {
     static INSTALLED: std::sync::Once = std::sync::Once::new();
     INSTALLED.call_once(|| {
-        let _ = servo_url::install_extended_url_parser(Arc::new(TestUrlParser));
         let _ = crate::network_hook::install(Arc::new(TestNetwork));
     });
-}
-
-struct TestUrlParser;
-
-impl servo_url::ExtendedUrlParser for TestUrlParser {
-    fn parse(&self, input: &str) -> Option<servo_url::ExtendedUrl> {
-        parse_test_url(input)
-    }
-
-    fn join(&self, base: &str, input: &str) -> Option<servo_url::ExtendedUrl> {
-        let base = url::Url::parse(base).ok()?;
-        let joined = base.join(input).ok()?;
-        parse_test_url(joined.as_str())
-    }
-}
-
-fn parse_test_url(input: &str) -> Option<servo_url::ExtendedUrl> {
-    let url = url::Url::parse(input).ok()?;
-    Some(servo_url::ExtendedUrl {
-        original: input.to_string(),
-        scheme: url.scheme().to_string(),
-        host: url.host_str().map(str::to_string),
-        port: url.port(),
-        path: url.path().to_string(),
-        query: url.query().map(str::to_string),
-        fragment: url.fragment().map(str::to_string),
-    })
 }
 
 struct TestNetwork;
@@ -463,13 +435,15 @@ pub async fn test_http_fetch(
 /// Rewrite the connect host through the test host table. Keep the original
 /// host in the Host header so the request still names the URL host.
 fn connect_uri(url: &str) -> Result<(String, Option<String>), String> {
-    let mut parsed = url::Url::parse(url).map_err(|error| error.to_string())?;
+    let servo_url = ServoUrl::parse(url).map_err(|error| error.to_string())?;
+    let mut parsed =
+        url::Url::parse(servo_url.standard_str()).map_err(|error| error.to_string())?;
     let Some(host) = parsed.host_str().map(str::to_string) else {
-        return Ok((url.to_string(), None));
+        return Ok((servo_url.standard_str().to_string(), None));
     };
     let replaced = crate::hosts::replace_host(&host);
     if replaced == host {
-        return Ok((url.to_string(), None));
+        return Ok((servo_url.standard_str().to_string(), None));
     }
     parsed
         .set_host(Some(replaced.as_ref()))

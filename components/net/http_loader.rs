@@ -10,20 +10,19 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use async_recursion::async_recursion;
+use bytes::Bytes;
 use embedder_traits::{AuthenticationResponse, GenericEmbedderProxy};
 use headers::authorization::Basic;
 use headers::{
     AccessControlAllowCredentials, AccessControlAllowHeaders, AccessControlAllowMethods,
     AccessControlMaxAge, AccessControlRequestMethod, Authorization, CacheControl, ContentLength,
-    HeaderMapExt, Pragma, Referer,
-    UserAgent,
+    HeaderMapExt, Pragma, Referer, UserAgent,
 };
 use http::header::{
     self, ACCEPT, ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_HEADERS, AUTHORIZATION,
-    CONTENT_ENCODING, CONTENT_LANGUAGE, CONTENT_LOCATION, CONTENT_TYPE, HeaderName, HeaderValue, RANGE,
-    WWW_AUTHENTICATE,
+    CONTENT_ENCODING, CONTENT_LANGUAGE, CONTENT_LOCATION, CONTENT_TYPE, HeaderName, HeaderValue,
+    RANGE, WWW_AUTHENTICATE,
 };
-use bytes::Bytes;
 use http::{HeaderMap, Method, StatusCode};
 use log::{debug, error, info, log_enabled};
 use malloc_size_of::{MallocSizeOf, MallocSizeOfOps};
@@ -32,9 +31,9 @@ use net_traits::fetch::headers::get_value_from_header_list;
 use net_traits::policy_container::{EmbedderPolicyValue, RequestPolicyContainer};
 use net_traits::pub_domains::{is_same_site, reg_suffix};
 use net_traits::request::{
-    CacheMode, CredentialsMode, Destination, Initiator,
-    Origin, RedirectMode, Referrer, Request, RequestBuilder, RequestClient, RequestMode,
-    ResponseTainting, ServiceWorkersMode, TraversableForUserPrompts, get_cors_unsafe_header_names,
+    CacheMode, CredentialsMode, Destination, Initiator, Origin, RedirectMode, Referrer, Request,
+    RequestBuilder, RequestClient, RequestMode, ResponseTainting, ServiceWorkersMode,
+    TraversableForUserPrompts, get_cors_unsafe_header_names,
     is_cors_non_wildcard_request_header_name, is_cors_safelisted_method,
     is_cors_safelisted_request_header,
 };
@@ -269,7 +268,6 @@ fn strip_url_for_use_as_referrer(mut url: ServoUrl, origin_only: bool) -> Option
     }
     // Step 3-6
     {
-        let url = url.as_mut_url();
         let _ = url.set_username("");
         let _ = url.set_password(None);
         url.set_fragment(None);
@@ -367,7 +365,6 @@ fn set_cookies_from_headers(
         }
     }
 }
-
 
 fn auth_from_cache(
     auth_cache: &RwLock<AuthCache>,
@@ -2337,4 +2334,3 @@ fn set_requests_referrer_policy_on_redirect(request: &mut Request, response: &Re
         request.referrer_policy = referrer_policy;
     }
 }
-

@@ -279,7 +279,7 @@ unicode-properties = { version = "0.1.4", features = ["emoji"] }
 unicode-script = "0.5"
 unicode-segmentation = "1.13.3"
 unicode_categories = "0.1.1"
-rigging-contract = { git = "https://github.com/marctjones/rigging.git", rev = "93a469b77196aed50255ff2e00b20e0c47b8d3ae" }
+rigging-contract = { git = "https://github.com/marctjones/rigging.git", rev = "700dff818aae7f488378bc27c065a818d010cf50" }
 url = "2.5"
 urlpattern = "0.3"
 uuid = { version = "1.23.3", features = ["v4", "v5"] }

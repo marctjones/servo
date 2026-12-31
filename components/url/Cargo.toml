@@ -12,13 +12,17 @@ description.workspace = true
 [lib]
 name = "servo_url"
 path = "lib.rs"
-test = false
 doctest = false
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
 
 [dependencies]
 encoding_rs = { workspace = true }
 malloc_size_of = { workspace = true }
 malloc_size_of_derive = { workspace = true }
+rigging-contract = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 servo_arc = { workspace = true }
 url = { workspace = true, features = ["serde"] }
