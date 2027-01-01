@@ -89,7 +89,7 @@ impl Network for RecordingNetwork {
     fn open_websocket(
         &self,
         request: DataRequest,
-    ) -> Pin<Box<dyn Future<Output = Result<DataResponse, String>> + Send + '_>> {
+    ) -> Pin<Box<dyn Future<Output = Result<net::network_hook::WebSocket, String>> + Send + '_>> {
         Box::pin(async move {
             self.seen.lock().unwrap().push(request);
             Err("embedder refused the WebSocket".into())

@@ -25,7 +25,7 @@ use tokio::sync::oneshot;
 
 pub use rigging_contract::{
     DataRequest, DataResponse, DirectoryEntry, DirectoryListing, ParsedUrl, Peer, UdpBind,
-    UdpBindRequest,
+    UdpBindRequest, WebSocket, WebSocketMessage,
 };
 
 /// Copy the parsed URL Servo stored, including a pin, userinfo, and an absent host.
@@ -61,7 +61,7 @@ pub trait Network: Send + Sync {
     fn open_websocket(
         &self,
         request: DataRequest,
-    ) -> Pin<Box<dyn Future<Output = Result<DataResponse, String>> + Send + '_>> {
+    ) -> Pin<Box<dyn Future<Output = Result<WebSocket, String>> + Send + '_>> {
         Box::pin(async move {
             let _ = request;
             Err("embedder refused the WebSocket".into())
@@ -281,17 +281,15 @@ async fn collect_request_body(request: &Request) -> Result<Vec<u8>, String> {
 }
 
 /// Ask the embedder to open a WebSocket. Servo does not dial.
-pub async fn open_websocket(request: &Request) -> Response {
+pub async fn open_websocket(request: &Request) -> Result<WebSocket, String> {
     if !hooks_ready() {
-        return Response::network_error(missing_hook_error());
+        return Err(missing_hook_error_text());
     }
     let Some(network) = installed() else {
-        return Response::network_error(missing_hook_error());
+        return Err(missing_hook_error_text());
     };
     let Some(parsed_url) = parsed_url_from_servo_url(&request.current_url()) else {
-        return Response::network_error(NetworkError::HttpError(
-            "embedder URL parser rejected the request URL".into(),
-        ));
+        return Err("embedder URL parser rejected the request URL".into());
     };
     let job = DataRequest {
         url: parsed_url.original.clone(),
@@ -304,10 +302,7 @@ pub async fn open_websocket(request: &Request) -> Response {
             .collect(),
         body: Vec::new(),
     };
-    match network.open_websocket(job).await {
-        Ok(data) => response_from_data(request, data),
-        Err(error) => Response::network_error(NetworkError::WebsocketConnectionFailure(error)),
-    }
+    network.open_websocket(job).await
 }
 
 /// Ask the embedder to list a directory. Servo does not read the directory.

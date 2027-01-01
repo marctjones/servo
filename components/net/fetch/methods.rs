@@ -1133,7 +1133,12 @@ async fn scheme_fetch(
 
         "file" => embedder_file_fetch(request).await,
 
-        "ws" | "wss" => crate::network_hook::open_websocket(request).await,
+        "ws" | "wss" => {
+            let _ = crate::network_hook::open_websocket(request).await;
+            Response::network_error(NetworkError::WebsocketConnectionFailure(
+                "WebSocket sessions use the live embedder stream".into(),
+            ))
+        },
 
         _ => match context.protocols.get(scheme) {
             Some(handler) => handler.load(request, done_chan, context).await,

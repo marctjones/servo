@@ -24,8 +24,8 @@ use net_traits::request::{Destination, PreloadEntry, PreloadId, RequestBuilder, 
 use net_traits::response::{Response, ResponseInit};
 use net_traits::{
     AsyncRuntime, CookieData, CookieSource, CoreResourceMsg, CoreResourceThread,
-    CustomResponseMediator, DiscardFetch, FetchChannels, FetchTaskTarget, NetworkError,
-    ResourceFetchTiming, ResourceThreads, ResourceTimingType, WebSocketDomAction,
+    CustomResponseMediator, DiscardFetch, FetchChannels, FetchTaskTarget, MessageData,
+    NetworkError, ResourceFetchTiming, ResourceThreads, ResourceTimingType, WebSocketDomAction,
     WebSocketNetworkEvent,
 };
 use parking_lot::{Mutex, RwLock};
@@ -56,7 +56,7 @@ use crate::fetch::cors_cache::CorsCache;
 use crate::fetch::fetch_params::{FetchParams, SharedPreloadedResources};
 use crate::fetch::methods::{
     AutoRequestBodyStreamCloser, CancellationListener, FetchContext,
-    SharedInflightKeepAliveRecords, WebSocketChannel, fetch,
+    SharedInflightKeepAliveRecords, fetch,
     transfers_request_body_stream_to_later_manual_redirect,
 };
 use crate::filemanager_thread::FileManager;
@@ -909,7 +909,7 @@ impl CoreResourceManager {
         let preloaded_resources = self.preloaded_resources.clone();
 
         spawn_task(async move {
-            let mut event_sender = event_sender;
+            let event_sender = event_sender;
 
             // Let requestURL be a copy of url, with its scheme set to "http", if url’s scheme is
             // "ws"; otherwise to "https"
@@ -924,26 +924,19 @@ impl CoreResourceManager {
 
             match create_handshake_request(request, http_state.clone()) {
                 Ok(request) => {
-                    let context = FetchContext {
-                        state: http_state,
-                        user_agent: servo_config::pref!(user_agent),
-                        #[cfg(feature = "devtools")]
-                        devtools_chan,
+                    let _ = (
                         filemanager,
-                        file_token: FileTokenCheck::NotRequired,
-                        request_interceptor: Arc::new(TokioMutex::new(request_interceptor)),
+                        request_interceptor,
                         cancellation_listener,
-                        protocols: protocols.clone(),
-                        websocket_chan: Some(Arc::new(Mutex::new(WebSocketChannel::new(
-                            event_sender.clone(),
-                            Some(action_receiver),
-                        )))),
+                        protocols,
                         ca_certificates,
                         ignore_certificate_errors,
                         preloaded_resources,
                         in_flight_keep_alive_records,
-                    };
-                    fetch(request, &mut event_sender, &context).await;
+                    );
+                    #[cfg(feature = "devtools")]
+                    let _ = devtools_chan;
+                    drive_websocket(request, event_sender, action_receiver).await;
                 },
                 Err(e) => {
                     trace!("unable to create websocket handshake request {:?}", e);
@@ -951,5 +944,97 @@ impl CoreResourceManager {
                 },
             }
         });
+    }
+}
+
+async fn drive_websocket(
+    request: net_traits::request::Request,
+    event_sender: ProfileGenericCallback<WebSocketNetworkEvent>,
+    action_receiver: CallbackSetter<WebSocketDomAction>,
+) {
+    let socket = match crate::network_hook::open_websocket(&request).await {
+        Ok(socket) => socket,
+        Err(_) => {
+            let _ = event_sender.send(WebSocketNetworkEvent::Fail);
+            return;
+        },
+    };
+    let _ = event_sender.send(WebSocketNetworkEvent::ConnectionEstablished {
+        protocol_in_use: socket.protocol.clone(),
+    });
+
+    let (action_tx, mut action_rx) = tokio::sync::mpsc::unbounded_channel();
+    action_receiver.set_callback(move |message| {
+        let _ = action_tx.send(message);
+    });
+
+    loop {
+        tokio::select! {
+            incoming = socket.recv() => {
+                match incoming {
+                    Ok(Some(rigging_contract::WebSocketMessage::Text(text))) => {
+                        let _ = event_sender.send(WebSocketNetworkEvent::MessageReceived(
+                            MessageData::Text(text),
+                        ));
+                    },
+                    Ok(Some(rigging_contract::WebSocketMessage::Binary(bytes))) => {
+                        let _ = event_sender.send(WebSocketNetworkEvent::MessageReceived(
+                            MessageData::Binary(bytes),
+                        ));
+                    },
+                    Ok(Some(rigging_contract::WebSocketMessage::Close { code, reason })) => {
+                        let _ = event_sender.send(WebSocketNetworkEvent::Close(code, reason));
+                        break;
+                    },
+                    Ok(None) => {
+                        let _ = event_sender.send(WebSocketNetworkEvent::Close(None, String::new()));
+                        break;
+                    },
+                    Err(_) => {
+                        let _ = event_sender.send(WebSocketNetworkEvent::Fail);
+                        break;
+                    },
+                }
+            },
+            action = action_rx.recv() => {
+                match action {
+                    Some(Ok(WebSocketDomAction::SendMessage(MessageData::Text(text)))) => {
+                        if socket
+                            .send(rigging_contract::WebSocketMessage::Text(text))
+                            .await
+                            .is_err()
+                        {
+                            let _ = event_sender.send(WebSocketNetworkEvent::Fail);
+                            break;
+                        }
+                    },
+                    Some(Ok(WebSocketDomAction::SendMessage(MessageData::Binary(bytes)))) => {
+                        if socket
+                            .send(rigging_contract::WebSocketMessage::Binary(bytes))
+                            .await
+                            .is_err()
+                        {
+                            let _ = event_sender.send(WebSocketNetworkEvent::Fail);
+                            break;
+                        }
+                    },
+                    Some(Ok(WebSocketDomAction::Close(code, reason))) => {
+                        let _ = socket
+                            .close(code, reason.unwrap_or_default())
+                            .await;
+                        let _ = event_sender.send(WebSocketNetworkEvent::Close(
+                            code,
+                            String::new(),
+                        ));
+                        break;
+                    },
+                    Some(Ok(WebSocketDomAction::Abort)) | Some(Err(_)) | None => {
+                        let _ = socket.close(None, String::new()).await;
+                        let _ = event_sender.send(WebSocketNetworkEvent::Fail);
+                        break;
+                    },
+                }
+            },
+        }
     }
 }

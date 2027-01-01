@@ -1787,11 +1787,12 @@ async fn http_network_fetch(
         return response;
     }
 
-    // WebSocket opens ask the embedder. Servo does not dial, resolve, or terminate TLS.
+    // WebSocket sessions are opened by websocket_connect on the live embedder stream.
     if matches!(request.mode, RequestMode::WebSocket { .. }) {
-        let response = crate::network_hook::open_websocket(request).await;
         response_end_timer.neuter();
-        return response;
+        return Response::network_error(NetworkError::WebsocketConnectionFailure(
+            "WebSocket sessions use the live embedder stream".into(),
+        ));
     }
 
     Response::network_error(NetworkError::HttpError(
