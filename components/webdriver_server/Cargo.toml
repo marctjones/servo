@@ -34,6 +34,7 @@ stylo_traits = { workspace = true }
 time = { workspace = true }
 uuid = { workspace = true }
 webdriver = { workspace = true }
+httparse = { workspace = true }
 
 [lints]
 workspace = true

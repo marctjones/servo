@@ -10395,6 +10395,7 @@ dependencies = [
  "crossbeam-channel",
  "euclid",
  "http",
+ "httparse",
  "image",
  "keyboard-types",
  "log",

@@ -11,6 +11,8 @@ mod capabilities;
 mod script_argument_extraction;
 mod session;
 mod timeout;
+#[cfg(unix)]
+mod unix;
 mod user_prompt;
 
 use std::borrow::ToOwned;
@@ -143,6 +145,20 @@ pub fn start_server(
     // WebDriver has no embedder network hook. Do not bind a TCP listener.
     let _ = (port, embedder_sender, event_loop_waker, default_preferences);
     error!("WebDriver TCP listen refused: the embedder network does not own this socket");
+}
+
+/// Serve WebDriver HTTP on a Unix listener the embedder already bound.
+///
+/// The TCP entry point stays refused. This path does not bind `0.0.0.0`.
+#[cfg(unix)]
+pub fn start_server_on_unix(
+    listener: std::os::unix::net::UnixListener,
+    embedder_sender: Sender<WebDriverCommandMsg>,
+    event_loop_waker: Box<dyn EventLoopWaker>,
+    default_preferences: Preferences,
+) {
+    let handler = Handler::new(embedder_sender, event_loop_waker, default_preferences);
+    unix::start(listener, handler, extension_routes());
 }
 
 struct Handler {
