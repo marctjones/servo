@@ -118,6 +118,32 @@ fn native_extended_urls_store_without_a_carrier() {
         Some("https://example.com/")
     );
 
+    let socket = std::env::temp_dir().join(format!("servo-unix-view-{}.sock", std::process::id()));
+    let _ = std::fs::remove_file(&socket);
+    let _listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let hosted = ServoUrl::parse(&format!(
+        "http::unix//web-platform.test:8000{}/js/builtins/Math.max.html",
+        socket.display()
+    ))
+    .unwrap();
+    assert_eq!(
+        hosted.as_str(),
+        format!(
+            "http::unix//web-platform.test:8000{}/js/builtins/Math.max.html",
+            socket.display()
+        )
+    );
+    assert_eq!(
+        hosted.standard_str(),
+        "http://web-platform.test:8000/js/builtins/Math.max.html"
+    );
+    assert_eq!(hosted.path(), "/js/builtins/Math.max.html");
+    assert_eq!(
+        hosted.as_url().map(|url| url.as_str()),
+        Some("http://web-platform.test:8000/js/builtins/Math.max.html")
+    );
+    let _ = std::fs::remove_file(&socket);
+
     let alias = ServoUrl::parse("https+tor://example.com/").unwrap();
     assert_eq!(alias.as_str(), "https::tor//example.com/");
     assert_eq!(alias.scheme(), "https");

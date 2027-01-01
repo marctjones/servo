@@ -8115,7 +8115,7 @@ dependencies = [
 [[package]]
 name = "rigging-contract"
 version = "0.1.0"
-source = "git+https://github.com/marctjones/rigging.git?rev=fd127d0016e41ad7ed12bd42494941b67a7029c2#fd127d0016e41ad7ed12bd42494941b67a7029c2"
+source = "git+https://github.com/marctjones/rigging.git?rev=4927e78ac0cc6711b05f8a1ad4c0e8e4a0bd9c18#4927e78ac0cc6711b05f8a1ad4c0e8e4a0bd9c18"
 dependencies = [
  "futures",
  "thiserror 2.0.21",

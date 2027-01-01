@@ -131,6 +131,9 @@ impl ServoUrl {
     }
 
     pub fn path(&self) -> &str {
+        if let Some(view) = self.as_url() {
+            return view.path();
+        }
         &self.0.parsed.path
     }
 
